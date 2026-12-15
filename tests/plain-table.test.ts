@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** 普通富文本表格 <table>（DECISIONS #92）：结构化渲染 / 单元格富文本 / 编辑回写 */
+/** 普通富文本表格 <table>：结构化渲染 / 单元格富文本 / 右键菜单 / 全屏（DECISIONS #92/#94/#99） */
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -88,7 +88,7 @@ describe('普通富文本表格 <table>（DECISIONS #92）', () => {
     expect(session.state.source).toContain('后缀')
   })
 
-  it('编辑模式信息条只显示行列数，不再有 +行/−行/+列/−列 按钮（DECISIONS #95）', async () => {
+  it('信息条显示行列数，无增删行列按钮、只有全屏按钮（DECISIONS #95/#99）', async () => {
     const session = prepare('edit')
     const wrapper = mount(DocumentView, { props: { session } })
     await nextTick()
@@ -96,8 +96,10 @@ describe('普通富文本表格 <table>（DECISIONS #92）', () => {
     expect(tools.exists()).toBe(true)
     expect(tools.text()).toContain('行')
     expect(tools.text()).toContain('列')
-    expect(tools.findAll('button')).toHaveLength(0)
-    expect(wrapper.text()).toContain('右键单元格')
+    // 原先的 +行/−行/+列/−列 按钮已移除（#95），现在只剩全屏按钮（#99）
+    expect(tools.findAll('button')).toHaveLength(1)
+    expect(tools.find('[data-action="table-fullscreen"]').exists()).toBe(true)
+    expect(tools.text()).not.toContain('右键')
   })
 
   it('单元格右键弹出 11 项菜单，首行上移/首列左移禁用', async () => {
@@ -137,6 +139,54 @@ describe('普通富文本表格 <table>（DECISIONS #92）', () => {
     await wrapper.find('[data-action="removeTable"]').trigger('click')
     await nextTick()
     expect(session.state.source).not.toContain('<table>')
+    wrapper.unmount()
+  })
+
+  it('全屏按钮可切换全屏，Esc 退出，且阅读模式也能全屏（DECISIONS #99）', async () => {
+    const session = prepare('edit')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const btn = wrapper.find('[data-action="table-fullscreen"]')
+    expect(btn.exists()).toBe(true)
+    expect(wrapper.find('.rich-table-wrap.table-fullscreen').exists()).toBe(false)
+    await btn.trigger('click')
+    await nextTick()
+    expect(wrapper.find('.rich-table-wrap.table-fullscreen').exists()).toBe(true)
+    expect(wrapper.text()).toContain('退出全屏')
+    // Esc 退出（监听在 document 上）
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('.rich-table-wrap.table-fullscreen').exists()).toBe(false)
+    wrapper.unmount()
+
+    // 阅读模式同样有全屏按钮
+    const session2 = prepare('read')
+    const wrapper2 = mount(DocumentView, { props: { session: session2 } })
+    await nextTick()
+    expect(wrapper2.find('[data-action="table-fullscreen"]').exists()).toBe(true)
+    wrapper2.unmount()
+  })
+
+  it('全屏时右键菜单开着，Esc 只关菜单不退出全屏（DECISIONS #101）', async () => {
+    const session = prepare('edit')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    await wrapper.find('[data-action="table-fullscreen"]').trigger('click')
+    await nextTick()
+    // 打开右键菜单
+    const cell = wrapper.findAll('td.doc-editable')[0].element as HTMLElement
+    cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
+    await nextTick()
+    expect(wrapper.find('.table-context-menu').exists()).toBe(true)
+    // Esc：菜单关，全屏还在
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('.table-context-menu').exists()).toBe(false)
+    expect(wrapper.find('.rich-table-wrap.table-fullscreen').exists()).toBe(true)
+    // 再按一次 Esc 才退出全屏
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('.rich-table-wrap.table-fullscreen').exists()).toBe(false)
     wrapper.unmount()
   })
 })

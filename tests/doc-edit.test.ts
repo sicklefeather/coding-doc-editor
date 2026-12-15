@@ -4,6 +4,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { parseDocument } from '@shared/doc/parser'
+import { parseTable, tableHeaderIssues } from '@shared/doc/table'
+import { parseDsl } from '@shared/doc/dsl'
+import type { DocElement } from '@shared/types'
 import {
   applyInlineStyle,
   insertSkeleton,
@@ -33,7 +36,7 @@ import {
   splitBlock,
   toggleList
 } from '@shared/doc/edit'
-import { snippetFor, SNIPPET_GROUPS, type SnippetKind } from '@shared/doc/snippets'
+import { snippetFor, dataSnippetForDoc, SNIPPET_GROUPS, type SnippetKind } from '@shared/doc/snippets'
 
 function el(source: string, needle: string) {
   const parsed = parseDocument(source)
@@ -453,6 +456,33 @@ describe('块级操作（需求 4.9.1）', () => {
 
 describe('插入菜单骨架（需求 4.9.2）', () => {
   const kinds = SNIPPET_GROUPS.flatMap((group) => group.items.map((item) => item.kind))
+
+  it('data 骨架按已有 datadef 字段生成，数组 / 嵌套字段跳过（DECISIONS #97）', () => {
+    const src = `<datadef name="Item" lang="c#">
+string id;
+string name;
+int price;
+string rarity(control="select", options="common,rare,epic");
+image icon(base="Assets/Resources", keepExt=false);
+string[] tags;
+ItemStats stats;
+</datadef>`
+    const snippet = dataSnippetForDoc(parseDocument(src))
+    expect(snippet).toContain('<data class="Item"')
+    expect(snippet).toContain('| id | name | price | rarity | icon |')
+    expect(snippet).not.toContain('tags')
+    expect(snippet).not.toContain('stats')
+    // 生成的骨架本身语法合法、表头与 datadef 无缺失
+    const parsed = parseDocument(snippet)
+    expect(parsed.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(0)
+    const dataEl = parsed.nodes[0] as DocElement
+    const table = parseTable(dataEl.raw ?? '', 'items', 'Item')
+    expect(tableHeaderIssues(table, parseDsl(src.split('\n').slice(1, -1).join('\n'), 'c#', 'Item').fields).missing).toHaveLength(0)
+  })
+
+  it('文档没有 datadef 时 data 骨架退回静态两列', () => {
+    expect(dataSnippetForDoc(parseDocument('<h1>无结构定义</h1>'))).toBe(snippetFor('data'))
+  })
 
   it('每个骨架都语法合法、无解析错误', () => {
     for (const kind of kinds) {

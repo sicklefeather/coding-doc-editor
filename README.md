@@ -3,14 +3,14 @@
 独立桌面编辑器：打开 `.codingdoc` 纯文本文件，提供「源代码模式 / 编辑模式 / 阅读模式」三视图，
 把自定义标签渲染成可编辑控件，用户改完保存后，把改动**精确同步回真实 JS / C# 源文件**。
 
-- 当前版本：**v0.1.0**（`0.1.x` 只做小修小补、功能不变；较大变动从 `0.2.x` 起）
+- 当前版本：**v0.1.1**（`0.1.x` 只做小修小补、功能不变；较大变动从 `0.2.x` 起）
+- 仓库地址：GitHub [sicklefeather/coding-doc-editor](https://github.com/sicklefeather/coding-doc-editor) ｜ Gitee [x_aop_ng/coding-doc-editor](https://gitee.com/x_aop_ng/coding-doc-editor)
 - 需求（做什么）：[需求文档](./docs/需求文档/需求文档.md)
 - **读 / 改 .codingdoc 前先看**：[标签速查：源码 ↔ 显示](#tag-cheatsheet) —— 源码标签 ↔ 界面实际显示的映射（本文件下方，AI 尤其要看）
 - **需求来源与取舍（改代码前先看）**：[docs/需求文档/需求来源与取舍.md](./docs/需求文档/需求来源与取舍.md)
 - 功能设计（怎么实现，代码照此实施）：[功能设计文档](./docs/功能设计文档.md)
 - 未完成 / 已知问题：[docs/待办事项.md](./docs/待办事项.md)
 - 设计决定记录：[docs/DECISIONS.md](./docs/DECISIONS.md)
-- 完成范围：**阶段 0~8 全部实现**（工程骨架 / 文档与项目根 / 同步闭环 / 工作区界面 / 编辑模式 / 完整代码关联 / 自定义数据结构 / 数据导出 / 编辑器体验 / 流程图 / 外围能力）
 
 ---
 
@@ -21,7 +21,7 @@ cd coding-doc-editor
 npm install
 
 npm run dev      # 开发模式：开窗口（Vite HMR + Electron）
-npm run build    # 类型检查 + 构建 + 打包 → release/CodingDoc-0.1.0-setup.exe
+npm run build    # 类型检查 + 构建 + 打包 → release/CodingDoc-0.1.1-setup.exe
 npm test         # 单元测试 / 集成测试（引擎 + IPC 服务 + 目录扫描 + 布局状态机 + 大纲 + 编辑引擎 + 渲染）
 npm run e2e      # 端到端冒烟：真实 Electron，跑「新建→落盘→打开→探测」「改值→写回」「两个文档→分屏→重启恢复」「编辑模式加粗→保存→阅读只读」
 ```
@@ -187,7 +187,7 @@ image icon(base="Assets/Resources", keepExt=false);
 </table>
 ```
 
-**显示**：一个普通可视化表格，用于需求说明里的对比表 / 说明表。编辑模式表头信息条显示 `table` 标签与行列数；**右键单元格**弹出菜单（上/下插入行、左/右插入列、上/下移行、左/右移列、删除该行/列/该表格），所有行列操作都在这里；阅读模式纯展示。
+**显示**：一个普通可视化表格，用于需求说明里的对比表 / 说明表。表头信息条显示 `table` 标签、行列数与「全屏」按钮（阅读 / 编辑都可全屏看大表、Esc 退出）；编辑模式**右键单元格**弹出菜单（上/下插入行、左/右插入列、上/下移行、左/右移列、删除该行/列/该表格），所有行列操作都在这里。
 
 - **单元格是富文本**：和正文段落用同一套行内元素——`<txt>`（加粗 / 颜色 / 字号等）、`<code inline="1">`、`<linkfield>` 胶囊、`<img>` 图片都能放，编辑模式可直接改文字。
 - **与 `<data>` 的关键区别**：`table` 不绑定 datadef、不做类型控件 / 候选、**不参与导出、不写回代码文件**——只改 `.codingdoc` 自身文本。`<data>` 是数值配置表，要写回源码 / 导出 JSON。
@@ -351,7 +351,7 @@ coding-doc-editor/
 ### 阶段 0 工程骨架
 - Electron + Vue 3 + TypeScript（Composition API / `<script setup>`）、electron-vite 构建、electron-builder 打包；
 - 主进程 / preload / 渲染进程 / 共享核心引擎四块拆分，渲染进程不碰 `fs`，只走 preload 最小 API；
-- `npm run dev` 开窗口；`npm run build` 产物：`release/CodingDoc-0.1.0-setup.exe`。
+- `npm run dev` 开窗口；`npm run build` 产物：`release/CodingDoc-0.1.1-setup.exe`。
 
 ### 阶段 1 文档与项目根
 - **新建文档（任务书 6.1）**：菜单「文件 ▸ 新建文档…」（`Ctrl+N`）→ 系统保存对话框选目录 + 文件名

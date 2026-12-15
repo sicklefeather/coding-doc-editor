@@ -194,4 +194,12 @@ describe('阅读模式渲染', () => {
       '/proj/docs/demo.codingdoc'
     )
   })
+
+  it('阅读模式空段落带 doc-empty-p，以保留空行高度（DECISIONS #100）', () => {
+    const { session } = prepare('<p>有内容</p><p></p><p></p><table><tr><td>x</td></tr></table><p></p>')
+    const wrapper = mount(DocumentView, { props: { session } })
+    const empty = wrapper.findAll('p.doc-empty-p')
+    expect(empty).toHaveLength(3)
+    expect(wrapper.find('p').classes()).not.toContain('doc-empty-p')
+  })
 })

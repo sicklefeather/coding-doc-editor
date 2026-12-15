@@ -44,6 +44,7 @@
     "tests/stage8-view.test.ts",
     "tests/ux-refinements.test.ts",
     "tests/plain-table.test.ts",
-    "tests/input-caret.test.ts"
+    "tests/input-caret.test.ts",
+    "tests/menu-position.test.ts"
   ]
 }

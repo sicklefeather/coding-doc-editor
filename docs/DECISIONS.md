@@ -835,3 +835,41 @@
   3. 清理过时 / 矛盾的注释：`EditableBlock` 头部 Backspace 描述更新到 #89（"非空块不跨块合并"已作废）、行内原子补上 img、Tab 注释明确"本期不做"；`parser.ts` raw-text 注释补全为五个标签并合并重复行；`doc.ts` 表格底层方法注明 UI 入口已移到右键菜单；DECISIONS #92 的"工具栏增删行列"更正为 #94/#95 的右键菜单；#91 里 E2E 挂起的调试细节删除、各决策"见记录"统一为 99/99。
 - **原因**：用户觉得文件名带 `0.1` 多余，并要求检查忽略规则、清理屎山代码与注释、完善文档。
 - **影响**：纯文档 / 注释改动，源码逻辑与测试不变。验证：typecheck 三端全绿、`npm test` 452/452、build 成功、`npm run e2e` 99/99。
+
+## 97. 插入 data 表格按 datadef 生成完整表头 + 补齐缺失字段
+
+- **决定**：
+  1. `snippets.ts` 新增 `dataSnippetForDoc(parsed)`：文档已有 `datadef` 时，按其**可填写字段**（`isFillable`，跳过数组 / 嵌套）生成 `<data>` 骨架的表头与分隔行；没有 datadef 时退回静态 id/name 骨架。`DocumentView.insert('data')` 改用它。
+  2. `DataTableBlock` 的"缺少字段"提示旁加「补齐缺失字段」按钮（仅编辑模式可见）：把 `issues.missing` 的列追加到表头、每行补空格，走既有 `writeTable` 进撤销栈。
+- **原因**：用户定义了含 id/name/price/rarity/icon 等字段的 `datadef`，编辑模式插入 `data` 表格却只有 id/name 两列——插入骨架写死两列，而表格渲染只认 `<data>` 里的 Markdown 表头、datadef 仅用于校验（不自动补列），于是缺的列只能手动加。
+- **影响**：插入即带出与 datadef 一致的列；已有表格可一键补齐。数组 / 嵌套字段仍按 6.4.3 不进表格，行为不变。新增 2 项纯函数单测 + 2 项 UI 单测。验证：typecheck 三端全绿、`npm test` 456/456、build 成功、`npm run e2e` 99/99。
+
+## 98. 表格右键菜单视口内定位
+
+- **决定**：`TableContextMenu` 挂载后按菜单实际尺寸定位——`x + w + margin > vw` 就翻到左侧（`x - w`），`y + h + margin > vh` 就翻到上方（`y - h`），边界用 `Math.max(margin, …)` 兜底不越界；定位完成前 `visibility: hidden` 防闪烁。尺寸测量只有真实浏览器能做，故把边界计算抽成纯函数 `clampMenuPos`（`src/renderer/src/dom/menuPosition.ts`）便于单测。
+- **原因**：用户反馈表格靠下时右键菜单会超出窗口底部看不到下半截。此前菜单用 `clientX/clientY` 直接定位，没做视口边界处理。
+- **影响**：菜单在靠近右 / 下边缘时自动翻到左上侧，始终完整可见。新增 4 项纯函数单测（空间充足 / 下方翻转 / 右方翻转 / 视口小于菜单）。验证：typecheck 三端全绿、`npm test` 460/460、build 成功、`npm run e2e` 99/99。
+
+## 99. 普通表格新增全屏查看
+
+- **决定**：`TableActions.vue` 给普通 `<table>` 加全屏按钮（工具条常驻，阅读 / 编辑模式都可用）——点击把 `.rich-table-wrap` 切成 `position: fixed` 铺满内容区（`.table-fullscreen`），工具条 sticky，Esc 或再次点击退出；纯展示，不写文档。此前只有 `<data>` 数据表有全屏（`DataTableBlock` 的 `.data-fullscreen`），普通表格没有。
+- **原因**：用户以为普通表格曾有全屏功能、反馈"怎么没有了"；澄清后确认是要新增这一能力（git 初始提交里普通表格确实无全屏）。
+- **影响**：大表可全屏查看。Esc 监听挂在 document 上（全屏时注册、退出时移除、组件卸载时清理），避免与数据表的块内 Esc 冲突。新增 1 项 UI 单测（按钮 / 切换 / Esc / 阅读模式）。验证：typecheck 三端全绿、`npm test` 461/461、build 成功、`npm run e2e` 99/99。
+
+## 100. 阅读模式空段落保留空行高度
+
+- **决定**：`NodeView` 渲染阅读模式 `<p>` 时，若无子节点则加 `doc-empty-p` class；CSS 给 `.doc-paper p.doc-empty-p { min-height: 1.6em }`，与编辑模式 `.doc-editable:empty` 的行高一致。
+- **原因**：用户发现两个表格之间的 `<p></p>` 在编辑模式显示为空行、阅读模式却"消失"。空 `<p>` 在阅读模式没有行盒、高度塌陷为 0（只剩可折叠的 margin）；编辑模式走 EditableBlock 有 `:empty { min-height: 1.6em }` 兜底，两边不一致。
+- **影响**：阅读模式空段落现在与编辑模式一样占一行高，两个表格之间的空行保留。非空段落不受影响。新增 1 项 UI 单测（空段落带 class、非空不带）。验证：typecheck 三端全绿、`npm test` 462/462、build 成功、`npm run e2e` 99/99。
+
+## 101. 全屏与右键菜单的 Esc 冲突修复 + 文档清理
+
+- **决定**：`TableActions.onKey` 的 Esc 处理加 `!menu.value` 条件——右键菜单开着时 Esc 只关菜单，不连带退出全屏；关菜单后再按 Esc 才退出全屏。
+- **原因**：#99 的全屏 Esc 监听与 #94 的右键菜单 Esc 监听都挂在 document 上，表格全屏时打开右键菜单按 Esc，两者同时响应（菜单关了、全屏也退了），不符合"Esc 逐层退出"的直觉。清理屎山时发现。
+- **影响**：全屏 + 右键菜单的 Esc 变成逐层退出。另外本次清理：待办事项顶部日期 12-14 → 12-16；README 普通表格显示描述补上全屏按钮（#99）；`tests/plain-table.test.ts` 头部注释放宽到覆盖右键菜单 / 全屏。源码注释复查未发现矛盾 / 过时项（此前几轮已清理）。新增 1 项 UI 单测。验证：typecheck 三端全绿、`npm test` 463/463、build 成功、`npm run e2e` 99/99。
+
+## 102. 升版 0.1.1
+
+- **决定**：`package.json` / `package-lock.json` 的项目版本从 `0.1.0` 升到 `0.1.1`；README、需求文档、需求来源与取舍、功能设计文档的版本号与打包产物名（`CodingDoc-0.1.1-setup.exe`）同步。依赖版本（如 fs-extra 10.1.0）不动；DECISIONS #78 是历史决策档案保留原文，升版本身另记此条。
+- **原因**：0.1.0 首版提交后有一批 0.1.x 小修（表格右键菜单 / 全屏 / 定位、data 表头、阅读模式空行等），用户要求升为 0.1.1 并提交。
+- **影响**：版本号只影响文档与打包产物命名，不影响功能。验证：typecheck 三端全绿、`npm test` 463/463、`npm run e2e` 99/99（升版前已验证，版本改动不涉及代码逻辑）。

@@ -270,6 +270,17 @@ function addRow(): void {
   const copy = [...next.rows.map((row) => [...row]), next.headers.map(() => '')]
   writeTable({ ...next, rows: copy })
 }
+
+/** 按 datadef 补齐缺少的列（DECISIONS #97）；数组 / 嵌套字段不在 expected 里，自然不会补 */
+function fillMissingFields(): void {
+  if (!editable.value || issues.value.missing.length === 0) return
+  const next = table.value
+  const missing = issues.value.missing
+  const headers = [...next.headers, ...missing]
+  const widths = headers.map((header) => Math.max(header.length, 3))
+  const rows = next.rows.map((row) => [...row, ...missing.map(() => '')])
+  writeTable({ ...next, headers, widths, rows })
+}
 </script>
 
 <template>
@@ -303,6 +314,7 @@ function addRow(): void {
 
     <div v-if="issues.missing.length || issues.extra.length" class="data-issues">
       <span v-if="issues.missing.length">缺少字段：{{ issues.missing.join('、') }}</span>
+      <button v-if="issues.missing.length && editable" class="fill-fields" @click="fillMissingFields">补齐缺失字段</button>
       <span v-if="issues.extra.length">多余字段：{{ issues.extra.join('、') }}</span>
       <span v-if="!fields.length">找不到结构定义 {{ className }}，无法校验字段</span>
     </div>

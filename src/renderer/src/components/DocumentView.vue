@@ -10,7 +10,7 @@ import { provideDocSession } from '@renderer/stores/docContext'
 import { useWorkspace } from '@renderer/stores/workspace'
 import type { DocSession } from '@renderer/stores/doc'
 import type { TxtStyle } from '@shared/doc/edit'
-import { snippetFor, type SnippetKind } from '@shared/doc/snippets'
+import { snippetFor, dataSnippetForDoc, type SnippetKind } from '@shared/doc/snippets'
 import {
   readBlockSelection,
   setCaretInBlock,
@@ -177,8 +177,10 @@ function insert(kind: SnippetKind): void {
   const current = selection.value
   // linkfield / 行内代码是行内元素：插在当前块的光标处，前后文字留在同一行
   const inline = kind === 'linkfield' || kind === 'inlinecode'
+  // data 表格按文档里已有的 datadef 字段生成表头，避免插入后只剩骨架的 id/name 两列（DECISIONS #97）
+  const snippet = kind === 'data' ? dataSnippetForDoc(props.session.parsed.value) : snippetFor(kind)
   const outcome = props.session.insertSnippet(
-    snippetFor(kind),
+    snippet,
     current ? { nodeStart: current.nodeStart, offset: current.from } : null,
     inline
   )

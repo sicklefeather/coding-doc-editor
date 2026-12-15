@@ -132,7 +132,8 @@ const inlineStyle = computed<Record<string, string>>(() => {
 
     <!-- 段落：含块级子元素时退化为 div，避免非法嵌套 -->
     <template v-else-if="tag === 'p'">
-      <p v-if="!hasBlockChild">
+      <!-- 空段落要有行高，否则阅读模式下空 <p> 高度塌陷、空行看起来消失（DECISIONS #100） -->
+      <p v-if="!hasBlockChild" :class="{ 'doc-empty-p': element.children.length === 0 }">
         <NodeView v-for="(child, index) in element.children" :key="index" :node="child" inline />
       </p>
       <div v-else class="doc-p">

@@ -156,4 +156,30 @@ describe('数据表与候选项（需求 6.3 / 6.5）', () => {
     expect(wrapper.text()).toContain('来源 Bad.Type')
     expect(wrapper.find('datalist').findAll('option').map((node) => node.attributes('value'))).toEqual(['a', 'b'])
   })
+
+  it('编辑模式插入 data 时按已有 datadef 生成完整表头（DECISIONS #97）', async () => {
+    const src = '<datadef name="Item" lang="c#">\nstring id;\nstring name;\nint price;\nstring[] tags;\nItemStats stats;\n</datadef>'
+    const { session } = prepare(src)
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.find('select.tb-insert').setValue('data')
+    await flushPromises()
+    // 插入的表格带出 id/name/price 三列，跳过数组与嵌套字段
+    expect(session.state.source).toMatch(/\|\s*id\s*\|\s*name\s*\|\s*price\s*\|/)
+    expect(session.state.source).not.toContain('| tags |')
+    expect(session.state.source).not.toContain('| stats |')
+    expect(session.state.source).toContain('class="Item"')
+  })
+
+  it('已有表格可通过「补齐缺失字段」按钮按 datadef 加列（DECISIONS #97）', async () => {
+    const src = '<datadef name="Item" lang="c#">\nstring id;\nstring name;\nint price;\n</datadef>\n<data class="Item" name="items" lang="c#" readwrite="rw">\n| id  |\n| --- |\n| it1 |\n</data>'
+    const { session } = prepare(src)
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('缺少字段：name、price')
+    await wrapper.find('.fill-fields').trigger('click')
+    await flushPromises()
+    expect(session.state.source).toMatch(/\|\s*id\s*\|\s*name\s*\|\s*price\s*\|/)
+    expect(session.state.source).toMatch(/\|\s*it1\s*\|\s*\|\s*\|/)
+  })
 })

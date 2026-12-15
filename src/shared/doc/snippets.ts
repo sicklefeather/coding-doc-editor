@@ -4,6 +4,9 @@
  * 每条骨架都必须「语法合法 + 带最小合法属性 + 占位值」，插入后用户再补全属性。
  * 占位符号（MyProject.*、Scripts/Config.js）找不到时按 7.5 提示，不阻塞编辑。
  */
+import type { CodeLang, DocElement, ParsedDoc } from '../types'
+import { getAttr } from './parser'
+import { parseDsl, isFillable } from './dsl'
 
 export type SnippetKind =
   | 'h1'
@@ -119,4 +122,33 @@ const SNIPPETS: Record<SnippetKind, string> = {
 
 export function snippetFor(kind: SnippetKind): string {
   return SNIPPETS[kind]
+}
+
+/**
+ * 插入 data 表格时，按文档里已有的 datadef 生成表头（DECISIONS #97）。
+ * 静态骨架只有 id/name 两列，用户还要手动补齐与 datadef 一致的列；这里直接按
+ * datadef 的「可填写字段」生成，数组 / 嵌套结构照样跳过（与 tableHeaderIssues 一致）。
+ * 文档里没有 datadef 时退回静态骨架。
+ */
+export function dataSnippetForDoc(parsed: ParsedDoc): string {
+  let def: DocElement | null = null
+  for (const node of parsed.nodes) {
+    if (node.type === 'element' && node.tag === 'datadef') {
+      def = node
+      break
+    }
+  }
+  if (!def) return SNIPPETS.data
+  const name = getAttr(def, 'name') ?? 'Item'
+  const lang = (getAttr(def, 'lang') ?? 'c#') as CodeLang
+  const headers = parseDsl(def.raw ?? '', lang, name).fields.filter(isFillable).map((field) => field.name)
+  if (headers.length === 0) return SNIPPETS.data
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
+  return [
+    `<data class="${name}" name="items" lang="${lang}" readwrite="rw">`,
+    line(headers),
+    line(headers.map((header) => '-'.repeat(Math.max(header.length, 3)))),
+    line(headers.map(() => '')),
+    '</data>'
+  ].join('\n')
 }

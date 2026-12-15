@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 富文本表格的信息条 + 右键菜单（DECISIONS #92 / #94 / #95）
- * 编辑模式包裹 <table>，信息条只显示标签与行列数，行列操作统一走右键菜单；
- * 阅读模式只渲染 slot。
+ * 富文本表格的信息条 + 右键菜单 + 全屏（DECISIONS #92 / #94 / #95 / #99）
+ * 编辑模式包裹 <table>，信息条显示标签、行列数与全屏按钮，行列操作统一走右键菜单；
+ * 阅读模式也有全屏按钮（只读全屏看大表），但无右键菜单。
  */
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { DocElement } from '@shared/types'
 import { useDocSession } from '@renderer/stores/docContext'
 import TableContextMenu from './TableContextMenu.vue'
@@ -27,6 +27,21 @@ const colCount = computed(() =>
 
 const menu = ref<{ x: number; y: number; cellStart: number; rowIndex: number; colIndex: number } | null>(null)
 
+/** 全屏看大表：纯展示，不写文档；Esc 或再次点击退出（DECISIONS #99） */
+const fullscreen = ref(false)
+function onKey(event: KeyboardEvent): void {
+  // 右键菜单开着时，Esc 先交给菜单关闭，不连带退出全屏（DECISIONS #101）
+  if (event.key === 'Escape' && fullscreen.value && !menu.value) {
+    fullscreen.value = false
+    event.stopPropagation()
+  }
+}
+watch(fullscreen, (on) => {
+  if (on) document.addEventListener('keydown', onKey)
+  else document.removeEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+
 /** 右键单元格：从 DOM 反查 cellStart 与行列索引（td/th 带 data-node-start/data-tag） */
 function onContextMenu(event: MouseEvent): void {
   if (!editable.value) return
@@ -45,11 +60,17 @@ function onContextMenu(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="rich-table-wrap" @contextmenu="onContextMenu">
-    <div v-if="editable" class="rich-table-tools">
+  <div class="rich-table-wrap" :class="{ 'table-fullscreen': fullscreen }" @contextmenu="onContextMenu">
+    <div class="rich-table-tools">
       <span class="tag">table</span>
       <span class="row-count">{{ rows.length }} 行 · {{ colCount }} 列</span>
-      <span class="table-tools-hint">右键单元格可插入 / 移动 / 删除行列</span>
+      <span class="spacer" />
+      <button
+        class="table-fullscreen-btn"
+        data-action="table-fullscreen"
+        :title="fullscreen ? '退出全屏 (Esc)' : '全屏查看'"
+        @click="fullscreen = !fullscreen"
+      >{{ fullscreen ? '退出全屏' : '全屏' }}</button>
     </div>
     <slot />
     <TableContextMenu
