@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+/** 阶段 4 渲染联动：DSL 编辑器 / 数据表 / combo 候选项 / 锁定（需求 4.5.3 / 6.2~6.5 / 6.8） */
+import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import DocumentView from '@renderer/components/DocumentView.vue'
+import MonacoEditor from '@renderer/components/MonacoEditor.vue'
+import DataDefBlock from '@renderer/components/DataDefBlock.vue'
+import { createDocSession, type DocSession, type EditorMode } from '@renderer/stores/doc'
+import { installFakeBridge, type FakeBridge } from './helpers/fakeBridge'
+
+const DOC = `<h1>数据</h1>
+<datadef name="Item" lang="c#">
+// 物品
+string id(control="combo", source="本Mod=data:items.id", allowCustom=true);
+string name;
+List<int> ignores;
+</datadef>
+<data class="Item" name="items" lang="c#" readwrite="rw">
+| name | id   |
+| ---- | ---- |
+| 木剑 | it_1 |
+</data>
+<datadef name="Drop" lang="c#">
+string itemId(control="combo", source="本Mod=data:items.id", allowCustom=true);
+int count;
+</datadef>
+`
+
+function prepare(source = DOC, mode: EditorMode = 'edit'): { session: DocSession; bridge: FakeBridge } {
+  const bridge = installFakeBridge()
+  const session = createDocSession('/proj/docs/demo.codingdoc')
+  Object.assign(session.state, {
+    source,
+    savedSource: source,
+    mode,
+    status: 'ready',
+    rootResolved: true,
+    rootPath: '/proj',
+    links: {},
+    fieldEdits: {},
+    fileEdits: {},
+    codeEdits: {},
+    problems: []
+  })
+  return { session, bridge }
+}
+
+describe('DSL 编辑器（需求 6.4 / 4.5.3）', () => {
+  it('编辑模式渲染 Monaco，编辑 DSL 只写目标节点原文', async () => {
+    const { session } = prepare()
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const editor = wrapper.findComponent(MonacoEditor)
+    expect(editor.exists()).toBe(true)
+    expect(editor.props('readOnly')).toBe(false)
+    expect((editor.props('completions') ?? []).length).toBeGreaterThan(0)
+
+    const oldClass = '<datadef name="Item" lang="c#">'
+    editor.vm.$emit('update:modelValue', 'string id;\nint price;')
+    await nextTick()
+    expect(session.state.source).toContain('int price;')
+    expect(session.state.source.startsWith(`<h1>数据</h1>\n${oldClass}`)).toBe(true)
+    expect(session.state.source).toContain('| 木剑 | it_1 |') // data 表未动
+  })
+
+  it('输入即校验：重复字段 / 不支持类型标记并可点击跳行', async () => {
+    const { session } = prepare('<datadef name="A" lang="js">\nint hp;\nstring hp;\n</datadef>')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const block = wrapper.findComponent(DataDefBlock)
+    const markers = (block.findComponent(MonacoEditor).props('markers') ?? []) as Array<{ message: string }>
+    expect(markers.some((item) => item.message.includes('不属于 lang'))).toBe(true)
+    expect(markers.some((item) => item.message.includes('字段名重复'))).toBe(true)
+    await block.findAll('.dsl-errors button')[0].trigger('click')
+    expect(Number(block.findComponent(MonacoEditor).props('revealLine'))).toBeGreaterThan(0)
+  })
+
+  it('locked=1 整段只读，临时解锁后可编辑但不改文档属性', async () => {
+    const { session } = prepare('<datadef name="A" lang="c#" locked="1">\nstring id;\n</datadef>')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const block = wrapper.findComponent(DataDefBlock)
+    expect(block.findComponent(MonacoEditor).props('readOnly')).toBe(true)
+    await block.find('.unlock-btn').trigger('click')
+    expect(block.findComponent(MonacoEditor).props('readOnly')).toBe(false)
+    expect(session.state.source).toContain('locked="1"')
+  })
+
+  it('切换 lang 给出类型转换引导', async () => {
+    const { session } = prepare('<datadef name="A" lang="c#">\nint hp;\n</datadef>')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const block = wrapper.findComponent(DataDefBlock)
+    const select = block.find('.dsl-lang select')
+    ;(select.element as HTMLSelectElement).value = 'js'
+    await select.trigger('change')
+    await flushPromises()
+    expect(session.state.source).toContain('lang="js"')
+    expect(block.text()).toContain('可转换为 number')
+    await block.find('.convert-btn').trigger('click')
+    expect(session.state.source).toContain('number hp;')
+  })
+})
+
+describe('数据表与候选项（需求 6.3 / 6.5）', () => {
+  it('阅读模式只读展示；编辑模式按字段类型渲染控件', async () => {
+    const { session } = prepare(DOC, 'read')
+    const readWrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    expect(readWrapper.find('.data-table').exists()).toBe(true)
+    expect(readWrapper.findAll('.data-table input')).toHaveLength(0)
+
+    const { session: edit } = prepare()
+    const wrapper = mount(DocumentView, { props: { session: edit } })
+    await nextTick()
+    expect(wrapper.findAll('.data-table input').length).toBeGreaterThan(0)
+  })
+
+  it('改单元格只写目标 data 节点，表头字段校验提示', async () => {
+    const { session } = prepare(DOC.replace('| name | id   |', '| name | extra |'))
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    expect(wrapper.text()).toContain('缺少字段')
+    const input = wrapper.find('.data-table tbody input')
+    ;(input.element as HTMLInputElement).value = '火焰术'
+    await input.trigger('change')
+    expect(session.state.source).toContain('火焰术')
+    expect(session.state.source).toContain('<datadef name="Item" lang="c#">')
+  })
+
+  it('source="data:items.id" 的候选随表格编辑实时更新', async () => {
+    const { session } = prepare()
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const datalists = wrapper.findAll('datalist')
+    expect(datalists.length).toBeGreaterThan(0)
+    expect(datalists[0].findAll('option').map((node) => node.attributes('value'))).toContain('it_1')
+
+    const idCell = wrapper.findAll('.data-table')[0].findAll('tbody input')[1]
+    ;(idCell.element as HTMLInputElement).value = 'it_2'
+    await idCell.trigger('change')
+    await nextTick()
+
+    const after = wrapper.findAll('datalist')[0]
+    expect(after.findAll('option').map((node) => node.attributes('value'))).toContain('it_2')
+    expect(after.findAll('option').map((node) => node.attributes('value'))).not.toContain('it_1')
+  })
+
+  it('代码来源失效时跳过但 options 仍可用；全部失效退化为普通文本框', async () => {
+    const { session } = prepare(
+      '<datadef name="A" lang="c#">\nstring id(control="combo", source="Bad.Type", options="a,b", allowCustom=true);\n</datadef>\n<data class="A" name="rows" lang="c#" readwrite="rw">\n| id  |\n| --- |\n| a   |\n</data>'
+    )
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('来源 Bad.Type')
+    expect(wrapper.find('datalist').findAll('option').map((node) => node.attributes('value'))).toEqual(['a', 'b'])
+  })
+})

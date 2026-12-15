@@ -1,0 +1,51 @@
+<h1>未命名文档</h1>
+
+<p>这是 CodingDoc 文档的起点。它既是给人读的需求说明，也是能写回代码的数值配置：在编辑模式里改数值、点「保存」，改动会同步回真实的 JS / C# 源文件（阅读模式只读）。</p>
+
+<h2>一、关联代码里的字段（linkfield）</h2>
+
+<p>C# 用「命名空间.类型.成员」的全限定名定位，<txt bold="1">不要写 path</txt>。把下面的 name 改成你自己的字段即可，例如 MyProject.GameConfig.MaxHp：</p>
+
+<linkfield readwrite="rw" name="MyProject.GameConfig.MaxHp" lang="c#" />
+
+<p>JS 用 path + 导出名定位，path 相对项目根目录。把 path 和 name 换成你自己的模块与成员，例如 Scripts/Config.js 里的 Config.MaxHp：</p>
+
+<linkfield readwrite="rw" path="Scripts/Config.js" name="Config.MaxHp" lang="js" />
+
+<p>上面的符号只是占位示例，打开后提示「找不到符号」属正常，改成你自己的即可；把 readwrite 从 rw 改成 r 就是只读。</p>
+
+<h2>二、定义数据结构（datadef）</h2>
+
+<p>字段声明写在 datadef 里，每行一条：类型 + 字段名 + 选项 + 行尾注释。类型按 lang 裁剪——C# 有 int / long / float / double / decimal，JS 只有 number。</p>
+
+<datadef name="Item" lang="c#">
+// 物品数据结构（示例骨架，改成你自己的字段）
+string id(control="combo", source="本Mod=data:items.id", allowCustom=true); // ID：候选来自本表，也允许自定义
+string name;                                                               // 物品名
+int price;                                                                 // 价格
+string rarity(control="select", options="common,rare,epic");              // 稀有度
+image icon(base="Assets/Resources", keepExt=false);                       // 图标：相对 Resources、不带后缀
+string[] tags;                                                             // 数组：可声明，本期表格不填
+ItemStats stats;                                                           // 嵌套结构：可声明，本期表格不填
+</datadef>
+
+<h2>三、填写数据（data）</h2>
+
+<p>数据表的表头要与 datadef 的字段一一对应；class 指向上面定义的结构，name 是这张表的名字。</p>
+
+<data class="Item" name="items" readwrite="rw" lang="c#">
+| id    | name | price | rarity | icon           |
+| ----- | ---- | ----- | ------ | -------------- |
+| it_1  | 木剑 | 10    | common | Icons/wood.png |
+| it_2  | 铁剑 | 50    | rare   | Icons/iron.png |
+</data>
+
+<h2>四、常用排版</h2>
+
+<ul>
+  <li>段落用 p，标题用 h1 到 h6</li>
+  <li>列表用 ul / ol + li，可以嵌套</li>
+  <li>行内样式用 txt，例如 <txt bold="1">加粗</txt>、<txt color="#e5484d">红色</txt></li>
+</ul>
+
+<p>写完后按 <txt bold="1">Ctrl+S</txt> 保存。只读（readwrite="r"）的元素不会被回写。</p>

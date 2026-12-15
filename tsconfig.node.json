@@ -1,0 +1,49 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node",
+      "electron-vite/node"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": [
+        "src/shared/*"
+      ]
+    }
+  },
+  "include": [
+    "electron.vite.config.ts",
+    "vitest.config.ts",
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/shared/**/*.ts",
+    "tests/**/*.ts"
+  ],
+  "exclude": [
+    "tests/ui-render.test.ts",
+    "tests/workspace-store.test.ts",
+    "tests/edit-mode.test.ts",
+    "tests/helpers/**",
+    "tests/code-link-view.test.ts",
+    "tests/linkfile-edit.test.ts",
+    "tests/caret-nav.test.ts",
+    "tests/edit-fixes.test.ts",
+    "tests/stage4-view.test.ts",
+    "tests/stage5-export.test.ts",
+    "tests/stage5-view.test.ts",
+    "tests/stage6-dsl-check.test.ts",
+    "tests/stage7-flow.test.ts",
+    "tests/stage7-export.test.ts",
+    "tests/stage7-view.test.ts",
+    "tests/stage8-markdown.test.ts",
+    "tests/stage8-external.test.ts",
+    "tests/stage8-view.test.ts",
+    "tests/ux-refinements.test.ts",
+    "tests/plain-table.test.ts",
+    "tests/input-caret.test.ts"
+  ]
+}

@@ -1,0 +1,122 @@
+/**
+ * 插入菜单的标签骨架（需求 4.9.2）
+ *
+ * 每条骨架都必须「语法合法 + 带最小合法属性 + 占位值」，插入后用户再补全属性。
+ * 占位符号（MyProject.*、Scripts/Config.js）找不到时按 7.5 提示，不阻塞编辑。
+ */
+
+export type SnippetKind =
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'p'
+  | 'ul'
+  | 'ol'
+  | 'code'
+  | 'inlinecode'
+  | 'linkfile'
+  | 'linkclass'
+  | 'linkstruct'
+  | 'linkenum'
+  | 'linkfield'
+  | 'datadef'
+  | 'data'
+  | 'table'
+  | 'img'
+  | 'audio'
+  | 'video'
+  | 'flow'
+  | 'exportscript'
+
+export interface SnippetItem {
+  kind: SnippetKind
+  label: string
+}
+
+export interface SnippetGroup {
+  label: string
+  items: SnippetItem[]
+}
+
+/** 插入菜单的分组与顺序（需求 4.9.2） */
+export const SNIPPET_GROUPS: SnippetGroup[] = [
+  {
+    label: '排版',
+    items: [
+      { kind: 'h1', label: '一级标题' },
+      { kind: 'h2', label: '二级标题' },
+      { kind: 'h3', label: '三级标题' },
+      { kind: 'p', label: '普通段落' },
+      { kind: 'ul', label: '无序列表' },
+      { kind: 'ol', label: '有序列表' },
+      { kind: 'code', label: '代码块' },
+      { kind: 'inlinecode', label: '行内代码' }
+    ]
+  },
+  {
+    label: '关联',
+    items: [
+      { kind: 'linkfile', label: 'linkfile 关联文件' },
+      { kind: 'linkclass', label: 'linkclass 关联类' },
+      { kind: 'linkstruct', label: 'linkstruct 关联结构' },
+      { kind: 'linkenum', label: 'linkenum 关联枚举' },
+      { kind: 'linkfield', label: 'linkfield 关联字段' }
+    ]
+  },
+  {
+    label: '数据',
+    items: [
+      { kind: 'datadef', label: 'datadef 结构定义' },
+      { kind: 'data', label: 'data 数据表' },
+      { kind: 'table', label: '普通表格（静态）' }
+    ]
+  },
+  {
+    label: '媒体',
+    items: [
+      { kind: 'img', label: 'img 图片' },
+      { kind: 'audio', label: 'audio 音频' },
+      { kind: 'video', label: 'video 视频' }
+    ]
+  },
+  {
+    label: '其他',
+    items: [
+      { kind: 'flow', label: 'flow 流程图' },
+      { kind: 'exportscript', label: 'exportscript 导出脚本' }
+    ]
+  }
+]
+
+const SNIPPETS: Record<SnippetKind, string> = {
+  h1: '<h1>新标题</h1>',
+  h2: '<h2>新标题</h2>',
+  h3: '<h3>新标题</h3>',
+  p: '<p>新段落</p>',
+  ul: '<ul>\n  <li>列表项</li>\n</ul>',
+  ol: '<ol>\n  <li>列表项</li>\n</ol>',
+  code: '<code lang="js"><![CDATA[\n// 代码\n]]></code>',
+  inlinecode: '<code inline="1">代码</code>',
+  linkfile: '<linkfile path="Scripts/Config.js" lang="js" readwrite="rw" />',
+  linkclass: '<linkclass name="MyProject.Player" lang="c#" readwrite="r" />',
+  linkstruct: '<linkstruct name="Todo.Item" lang="c#" />',
+  linkenum: '<linkenum name="MyProject.Direction" lang="c#" />',
+  linkfield: '<linkfield name="MyProject.GameConfig.MaxHp" lang="c#" readwrite="rw" />',
+  datadef: '<datadef name="Item" lang="c#">\n  // 字段声明（类型 名称;），详见需求 6.4\n  string id;\n  string name;\n</datadef>',
+  data: '<data class="Item" name="items" lang="c#" readwrite="rw">\n| id | name |\n| -- | ---- |\n|  |  |\n</data>',
+  table: '<table>\n  <tr><th>列1</th><th>列2</th></tr>\n  <tr><td>内容</td><td>内容</td></tr>\n</table>',
+  img: '<img path="images/icon.png" />',
+  audio: '<audio path="audio/bgm.mp3" />',
+  video: '<video path="video/intro.mp4" />',
+  flow: `<flow name="Flow1" nodetype="Node" path="Data/flow.json" lang="c#">
+{
+  "nodes": [],
+  "edges": []
+}
+</flow>`,
+  exportscript: '<exportscript>\n// 导出脚本\n</exportscript>'
+}
+
+export function snippetFor(kind: SnippetKind): string {
+  return SNIPPETS[kind]
+}

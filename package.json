@@ -1,0 +1,45 @@
+{
+  "name": "coding-doc-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CodingDoc 独立桌面编辑器：把 .codingdoc 文档中的改动精确同步回 JS / C# 源文件",
+  "main": "./out/main/index.js",
+  "license": "Apache-2.0",
+  "author": "CodingDoc",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "preview": "electron-vite preview",
+    "build": "npm run typecheck && electron-vite build && electron-builder",
+    "build:unpack": "electron-vite build && electron-builder --dir",
+    "compile": "electron-vite build",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web && npm run typecheck:test",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "e2e": "node scripts/e2e-smoke.mjs",
+    "typecheck:test": "vue-tsc --noEmit -p tsconfig.test.json",
+    "export": "node scripts/export-cli.mjs export"
+  },
+  "dependencies": {
+    "electron-store": "^8.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "@vue-flow/core": "^1.41.6",
+    "@vue/test-utils": "^2.6.0",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "jsdom": "^25.0.1",
+    "monaco-editor": "^0.52.2",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8",
+    "vue": "^3.5.13",
+    "vue-tsc": "^2.1.10"
+  },
+  "bin": {
+    "codingdoc": "./scripts/export-cli.mjs"
+  }
+}
