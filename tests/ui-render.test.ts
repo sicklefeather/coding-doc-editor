@@ -164,6 +164,21 @@ describe('阅读模式渲染', () => {
     expect(wrapper.text()).toContain('找不到符号')
   })
 
+  it('编辑模式悬浮卡的 path / name placeholder 带「如」前缀，避免误认成真实值', async () => {
+    // 用 JS 的 linkfield（有 path）验证两个输入框
+    const src = '<p>图标：<linkfield readwrite="rw" path="Scripts/Config.js" name="Config.Icon" lang="js" /></p>'
+    const { session } = prepare(src, 'edit')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await wrapper.find('.link-chip-wrap').trigger('mouseenter')
+    await nextTick()
+    const pathInput = wrapper.find('.link-chip-card input[placeholder^="如"]')
+    expect(pathInput.exists()).toBe(true)
+    // 两个输入框（path / name）都以「如」开头
+    const placeholders = wrapper.findAll('.link-chip-card input').map((i) => i.attributes('placeholder') ?? '')
+    expect(placeholders.filter((p) => p.startsWith('如 '))).toHaveLength(2)
+    wrapper.unmount()
+  })
+
   it('新建出来的模板能在阅读模式正常渲染（占位符号只报错、不崩）', () => {
     const { session } = prepare(BLANK_TEMPLATE)
     const requests = collectLinkRequests(parseDocument(BLANK_TEMPLATE))

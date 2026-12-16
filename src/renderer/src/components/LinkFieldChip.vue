@@ -251,7 +251,7 @@ function onReadwrite(event: Event): void {
               v-if="session.editing.value"
               class="card-input"
               :value="path"
-              placeholder="Scripts/Config.js"
+              placeholder="如 Scripts/Config.js"
               @change="onPath"
               @keydown.stop
             />
@@ -265,7 +265,7 @@ function onReadwrite(event: Event): void {
             v-if="session.editing.value"
             class="card-input"
             :value="name"
-            placeholder="MyProject.GameConfig.MaxHp"
+            placeholder="如 MyProject.GameConfig.MaxHp"
             @change="onName"
             @keydown.stop
           />

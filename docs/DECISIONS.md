@@ -964,3 +964,9 @@
 - **决定**：`package.json` / `package-lock.json` 的项目版本从 `0.1.1` 升到 `0.1.2`；README、需求文档、需求来源与取舍、功能设计文档的版本号与打包产物名（`CodingDoc-0.1.2-setup.exe`）同步。依赖版本不动。
 - **原因**：0.1.1 提交（28af828）后累积了 #103~#112 一批小修（图片插入 / 媒体右键菜单 / 居中与导入目录 / 设置窗口），用户要求整理文档并升版提交。
 - **影响**：版本线仍属 `0.1.x`（功能小修，不新增需求线），`0.2.x` 约定不变。交付前做了文档梳理与屎山代码清理（删无引用的旧设置面板样式、过时注释、SettingsWindow 死 emit）与全量验证。
+
+## 114. linkfield 悬浮卡 placeholder 加「如」前缀
+
+- **决定**：`LinkFieldChip.vue` 悬浮信息卡里 path / name 输入框的 placeholder 从 `Scripts/Config.js` / `MyProject.GameConfig.MaxHp` 改为 `如 Scripts/Config.js` / `如 MyProject.GameConfig.MaxHp`。
+- **原因**：用户反馈 placeholder 看着像真实值，尤其当 placeholder 恰好与测试数据一样时误以为字段有值。加「如」明示这是示例。
+- **影响**：纯文案，不改变写回逻辑。新增 1 项 UI 单测断言两个 placeholder 都以「如 」开头。验证：typecheck 三端全绿、`npm test` 484/484、build 成功、`npm run e2e` 100/100。
