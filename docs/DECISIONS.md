@@ -1008,3 +1008,10 @@
   4. `NodeView` 对含子列表的 li 特殊分派——外层 li 里放文字 EditableBlock(renderAs=span) + 递归渲染的子列表，各级父项文字都可编辑。
 - **原因**：Typora 的心智是「每一级列表项的文字独立可编辑」，之前把整个 li 当不可编辑块是错的；把文字与子列表在数据/渲染两层分离即可，不必改动 splitBlock/merge/toggleList 的通用语义。
 - **影响**：嵌套父项的 Enter/Tab/Backspace 等结构性按键仍被 isInlineContent 门禁挡住（unchanged），但文字输入 / 选区 / 样式正常；叶子项行为不变。注意：编辑父项文字跨度逻辑只对文字部分生效，不会吞掉子列表。验证：typecheck 三端全绿、`npm test` 496/496、build 成功、`npm run e2e` 103/103（新增纯函数 4 项 + 集成 1 项 + E2E 1 项）。
+
+## 120. 空列表项回车 = 退出列表（与 Backspace 一致）
+
+- **问题**：用户反馈空列表项按 Enter 会再拆出一个空 li，希望和 Backspace 一样"移除列表"。
+- **决定**：抽出 `exitEmptyListItem()` 供 Enter / Backspace 共用——空列表项（源码 runs 为空的 li）按 Enter 不再走 `splitBlock`，而是退出列表变成空段落，与 Backspace 首次退格效果一致。非空列表项按 Enter 仍正常拆出新项。
+- **原因**：空列表项继续拆行没有意义，用户期望的是退一步去掉列表格式。与 #117 的 Backspace 语义对齐。
+- **影响**：仅空 li 的 Enter 行为变化；非空 li / 非列表块 Enter 不变。新增 2 项 UI 单测（空 li 退出列表、非空 li 仍拆分）。验证：typecheck 三端全绿、`npm test` 498/498、build 成功、`npm run e2e` 103/103。

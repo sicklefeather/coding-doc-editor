@@ -385,6 +385,51 @@ describe('编辑模式：可编辑块与工具栏', () => {
     wrapper.unmount()
   })
 
+  it('空列表项按 Enter 与 Backspace 一样退出列表（DECISIONS #120）', async () => {
+    const session = prepare()
+    const doc = '<ul>\n  <li>abcde</li>\n  <li></li>\n</ul>'
+    session.state.source = doc
+    session.state.savedSource = doc
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+
+    const blocks = wrapper.findAll('.doc-editable[data-tag="li"]')
+    expect(blocks).toHaveLength(2)
+    const emptyLi = blocks[1].element as HTMLElement
+    const range = document.createRange()
+    range.setStart(emptyLi, 0)
+    range.collapse(true)
+    window.getSelection = (() => ({
+      rangeCount: 1,
+      getRangeAt: () => range,
+      isCollapsed: true,
+      removeAllRanges: () => undefined,
+      addRange: () => undefined
+    })) as unknown as typeof window.getSelection
+
+    emptyLi.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await flushPromises()
+    // 与 Backspace 结果一致：退出列表成空段落，而不是再拆出一个空 li
+    expect(session.state.source).toBe('<ul>\n<li>abcde</li>\n</ul>\n<p></p>')
+    wrapper.unmount()
+  })
+
+  it('非空列表项按 Enter 仍是拆出新列表项（DECISIONS #120）', async () => {
+    const session = prepare()
+    const doc = '<ul>\n  <li>abcde</li>\n</ul>'
+    session.state.source = doc
+    session.state.savedSource = doc
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const li = wrapper.find('.doc-editable[data-tag="li"]').element as HTMLElement
+    selectText(li, 5, 5) // 光标在文字末尾
+    li.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await flushPromises()
+    // 非空项仍拆成两个 li
+    expect((session.state.source.match(/<li>/g) ?? []).length).toBe(2)
+    wrapper.unmount()
+  })
+
   it('编辑模式空列表项按 Tab 缩进成子列表（DECISIONS #118）', async () => {
     const session = prepare()
     const doc = '<ul>\n  <li>父</li>\n  <li></li>\n</ul>'

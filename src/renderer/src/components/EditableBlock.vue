@@ -271,6 +271,24 @@ function onBlur(): void {
   }
 }
 
+/**
+ * 空列表项退出列表（变成跟在列表后的空段落）——Enter 与 Backspace 共用（DECISIONS #117/#120）。
+ * 返回是否消费了这次按键。
+ */
+function exitEmptyListItem(): boolean {
+  const element = root.value
+  if (!element || props.tag !== 'li' || modelRuns.value.length !== 0) return false
+  const parentTag = element.closest('ul, ol')?.tagName.toLowerCase() as 'ul' | 'ol' | undefined
+  if (!parentTag) return false
+  const outcome = session.toggleList(props.node.start, parentTag)
+  if (!outcome?.changed) return false
+  skipBlurWrite = true
+  if (outcome.focusStart !== undefined) {
+    session.requestCaret(outcome.focusStart, outcome.focusOffset ?? 0)
+  }
+  return true
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return
 
@@ -298,6 +316,8 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Enter') {
     event.preventDefault()
     if (event.shiftKey) return
+    // 空列表项回车 = 退出列表，与 Backspace 一致（DECISIONS #120）
+    if (exitEmptyListItem()) return
     const offset = caretOffset()
     const outcome = session.splitBlock(props.node.start, offset)
     if (outcome?.changed) skipBlurWrite = true
@@ -316,11 +336,9 @@ function onKeydown(event: KeyboardEvent): void {
     const element = root.value
     if (element && modelRuns.value.length === 0) {
       event.preventDefault()
-      const parentTag = props.tag === 'li'
-        ? (element.closest('ul, ol')?.tagName.toLowerCase() as 'ul' | 'ol' | undefined)
-        : undefined
-      const outcome = (parentTag ? session.toggleList(props.node.start, parentTag) : null)
-        ?? session.removeEmptyBlock(props.node.start)
+      // 空列表项先退出列表（Enter / Backspace 共用），再按一次才删整行（DECISIONS #117/#120）
+      if (exitEmptyListItem()) return
+      const outcome = session.removeEmptyBlock(props.node.start)
       if (outcome?.changed) skipBlurWrite = true
       if (outcome?.changed && outcome.focusStart !== undefined) {
         session.requestCaret(outcome.focusStart, outcome.focusOffset ?? 0)
