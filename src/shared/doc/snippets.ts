@@ -123,7 +123,8 @@ const SNIPPETS: Record<SnippetKind, string> = {
   linkclass: '<linkclass name="MyProject.Player" lang="c#" readwrite="r" />',
   linkstruct: '<linkstruct name="Todo.Item" lang="c#" />',
   linkenum: '<linkenum name="MyProject.Direction" lang="c#" />',
-  linkfield: '<linkfield name="MyProject.GameConfig.MaxHp" lang="c#" readwrite="rw" />',
+  // 插入时不预填 name/path：避免与真实值混淆，用户填完再用（DECISIONS #115）
+  linkfield: '<linkfield lang="c#" readwrite="rw" />',
   datadef: '<datadef name="Item" lang="c#">\n  // 字段声明（类型 名称;），详见需求 6.4\n  string id;\n  string name;\n</datadef>',
   data: '<data class="Item" name="items" lang="c#" readwrite="rw">\n| id | name |\n| -- | ---- |\n|  |  |\n</data>',
   table: '<table>\n  <tr><th>列1</th><th>列2</th></tr>\n  <tr><td>内容</td><td>内容</td></tr>\n</table>',

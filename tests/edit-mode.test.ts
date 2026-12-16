@@ -193,7 +193,7 @@ describe('编辑模式：可编辑块与工具栏', () => {
     await nextTick()
 
     expect(session.state.source).toContain(
-      '<p>说明<linkfield name="MyProject.GameConfig.MaxHp" lang="c#" readwrite="rw" />文字</p>'
+      '<p>说明<linkfield lang="c#" readwrite="rw" />文字</p>'
     )
     expect(session.parsed.value.diagnostics.filter((item) => item.severity === 'error')).toHaveLength(0)
     // 行内混排：胶囊与两侧文字在同一个可编辑块里，不独占一行（DECISIONS #85 / #86）

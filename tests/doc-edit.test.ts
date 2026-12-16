@@ -505,8 +505,8 @@ ItemStats stats;
     }
   })
 
-  it('关联标签骨架带 lang / readwrite / 占位路径或符号', () => {
-    expect(snippetFor('linkfield')).toContain('name="MyProject.GameConfig.MaxHp"')
+  it('关联标签骨架带 lang / readwrite；linkfield 不预填 name/path（DECISIONS #115）', () => {
+    expect(snippetFor('linkfield')).not.toMatch(/\b(name|path)=/)
     expect(snippetFor('linkfield')).toContain('lang="c#"')
     expect(snippetFor('linkfile')).toContain('path="Scripts/Config.js"')
     expect(snippetFor('linkfile')).toContain('lang="js"')
@@ -525,7 +525,7 @@ ItemStats stats;
       true
     )
     expect(outcome.source).toBe(
-      '<p>段落<linkfield name="MyProject.GameConfig.MaxHp" lang="c#" readwrite="rw" />内容</p>'
+      '<p>段落<linkfield lang="c#" readwrite="rw" />内容</p>'
     )
     const errors = parseDocument(outcome.source).diagnostics.filter((item) => item.severity === 'error')
     expect(errors).toHaveLength(0)

@@ -970,3 +970,10 @@
 - **决定**：`LinkFieldChip.vue` 悬浮信息卡里 path / name 输入框的 placeholder 从 `Scripts/Config.js` / `MyProject.GameConfig.MaxHp` 改为 `如 Scripts/Config.js` / `如 MyProject.GameConfig.MaxHp`。
 - **原因**：用户反馈 placeholder 看着像真实值，尤其当 placeholder 恰好与测试数据一样时误以为字段有值。加「如」明示这是示例。
 - **影响**：纯文案，不改变写回逻辑。新增 1 项 UI 单测断言两个 placeholder 都以「如 」开头。验证：typecheck 三端全绿、`npm test` 484/484、build 成功、`npm run e2e` 100/100。
+
+## 115. linkfield 插入骨架不再预填 name/path
+
+- **问题**：#114 加了「如」前缀后用户发现更根本的问题——通过插入菜单插入 linkfield 时，静态骨架写死了 `name="MyProject.GameConfig.MaxHp"`，用户以为这个 name 是真实值（尤其它恰好和测试数据一样）。
+- **决定**：`snippetFor('linkfield')` 从 `<linkfield name="MyProject.GameConfig.MaxHp" lang="c#" readwrite="rw" />` 改为 `<linkfield lang="c#" readwrite="rw" />`，name / path 都留空，由用户在悬浮信息卡里填。
+- **原因**：插入的应该是"空占位"，预填一个看似真实的符号名会误导。C# 靠全限定名 name 定位、JS 靠 path + name——两者都该从空开始。
+- **影响**：插入后符号找不到（提示"找不到符号"）属正常待填状态；填 name / path 走既有的 `updateLinkfieldAttrs` 写回属性、重新定位关联。新建文档模板里的 linkfield 示例（有 name，教学用正文明确说"改成你自己的"）保留不动。更新 2 项插入断言。验证：typecheck 三端全绿、`npm test` 484/484、build 成功、`npm run e2e` 100/100。
