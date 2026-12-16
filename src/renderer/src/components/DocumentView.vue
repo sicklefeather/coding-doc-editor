@@ -10,7 +10,11 @@ import { provideDocSession } from '@renderer/stores/docContext'
 import { useWorkspace } from '@renderer/stores/workspace'
 import type { DocSession } from '@renderer/stores/doc'
 import type { TxtStyle } from '@shared/doc/edit'
-import { snippetFor, dataSnippetForDoc, type SnippetKind } from '@shared/doc/snippets'
+import { parentDir } from '@shared/workspace/paths'
+import {
+  snippetFor, dataSnippetForDoc, mediaSnippetFor, MEDIA_PICK,
+  type SnippetKind, type MediaKind
+} from '@shared/doc/snippets'
 import {
   readBlockSelection,
   setCaretInBlock,
@@ -173,12 +177,34 @@ function applyCode(): void {
   props.session.requestCaret(outcome.focusStart ?? current.nodeStart, 0)
 }
 
-function insert(kind: SnippetKind): void {
+async function insert(kind: SnippetKind): Promise<void> {
   const current = selection.value
   // linkfield / 行内代码是行内元素：插在当前块的光标处，前后文字留在同一行
   const inline = kind === 'linkfield' || kind === 'inlinecode'
-  // data 表格按文档里已有的 datadef 字段生成表头，避免插入后只剩骨架的 id/name 两列（DECISIONS #97）
-  const snippet = kind === 'data' ? dataSnippetForDoc(props.session.parsed.value) : snippetFor(kind)
+
+  let snippet: string
+  if (kind === 'img' || kind === 'audio' || kind === 'video') {
+    // 媒体先弹文件选择框，用选中的相对路径当 path；取消则不插入（DECISIONS #103）
+    const mediaKind = kind as MediaKind
+    // 项目根未确定时用文档所在目录兜底，避免因根未确定而「点了没反应」
+    const root = props.session.state.rootPath || parentDir(props.session.state.path)
+    const pick = MEDIA_PICK[mediaKind]
+    const result = await window.codingdoc.pickMedia({
+      projectRoot: root, title: pick.title, extensions: pick.extensions
+    })
+    if (!result.ok || !result.fullPath) {
+      if (result.message) note(`选择媒体失败：${result.message}`)
+      return // 用户取消：静默返回
+    }
+    snippet = mediaSnippetFor(mediaKind, result.fullPath)
+    if (result.copied) note(`图片在项目外，已复制到 ${result.fullPath}`)
+  } else if (kind === 'data') {
+    // data 表格按文档里已有的 datadef 字段生成表头，避免插入后只剩骨架的 id/name 两列（DECISIONS #97）
+    snippet = dataSnippetForDoc(props.session.parsed.value)
+  } else {
+    snippet = snippetFor(kind)
+  }
+
   const outcome = props.session.insertSnippet(
     snippet,
     current ? { nodeStart: current.nodeStart, offset: current.from } : null,

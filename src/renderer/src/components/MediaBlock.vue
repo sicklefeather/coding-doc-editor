@@ -3,6 +3,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DocElement, ResourceInfoResult } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
+import { parentDir } from '@shared/workspace/paths'
+import { MEDIA_PICK, type MediaKind } from '@shared/doc/snippets'
 import { useDocSession } from '@renderer/stores/docContext'
 import ResourceContextMenu from './ResourceContextMenu.vue'
 
@@ -12,8 +14,8 @@ const session = useDocSession()
 const path = computed(() => getAttr(props.node, 'path')?.trim() ?? '')
 const caption = computed(() => getAttr(props.node, 'caption') ?? '')
 const controls = computed(() => getAttr(props.node, 'controls') === '1')
-const alignRaw = computed(() => getAttr(props.node, 'align') ?? 'left')
-const align = computed(() => (['left', 'center', 'right'].includes(alignRaw.value) ? alignRaw.value : 'left'))
+const alignRaw = computed(() => getAttr(props.node, 'align') ?? 'center')
+const align = computed(() => (['left', 'center', 'right'].includes(alignRaw.value) ? alignRaw.value : 'center'))
 const info = ref<ResourceInfoResult>({ exists: false })
 let timer: number | undefined
 
@@ -54,6 +56,19 @@ function onContext(event: MouseEvent): void {
   menu.value = { x: event.clientX, y: event.clientY }
 }
 
+/** 编辑模式右键「更换文件」：弹框选中后只改 path 属性（DECISIONS #103/#111） */
+async function pickPath(): Promise<void> {
+  const root = session.state.rootPath || parentDir(session.state.path)
+  const pick = MEDIA_PICK[props.node.tag as MediaKind]
+  const result = await window.codingdoc.pickMedia({
+    projectRoot: root, title: `更换${pick.title.replace('选择', '')}`,
+    extensions: pick.extensions, defaultPath: path.value
+  })
+  if (!result.ok || !result.fullPath || result.fullPath === path.value) return
+  await session.updateElementAttrs(props.node.start, { path: result.fullPath })
+  if (result.copied) session.state.toast = `图片在项目外，已复制到 ${result.fullPath}`
+}
+
 onMounted(() => {
   void reload()
   timer = window.setInterval(() => void reload(), 2500)
@@ -83,6 +98,8 @@ onBeforeUnmount(() => window.clearInterval(timer))
       :x="menu.x"
       :y="menu.y"
       :value="path"
+      :node="props.node"
+      @change-file="pickPath"
       @close="menu = null"
     />
   </div>

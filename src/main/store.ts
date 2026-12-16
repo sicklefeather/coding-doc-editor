@@ -14,6 +14,7 @@ import Store from 'electron-store'
 import {
   DEFAULT_SIDEBAR,
   DEFAULT_WORKSPACE_SETTINGS,
+  normalizeMediaDir,
   type PersistedUiState,
   type WorkspaceSettings
 } from '@shared/workspace/types'
@@ -73,7 +74,8 @@ export function normalizeSettings(input: unknown): WorkspaceSettings {
   const excludeDirs = cleanPatterns(raw.excludeDirs, DEFAULT_WORKSPACE_SETTINGS.excludeDirs)
   return {
     includeGlobs: includeGlobs.length > 0 ? includeGlobs : [...DEFAULT_WORKSPACE_SETTINGS.includeGlobs],
-    excludeDirs
+    excludeDirs,
+    mediaDir: normalizeMediaDir(raw.mediaDir)
   }
 }
 

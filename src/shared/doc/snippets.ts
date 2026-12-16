@@ -7,6 +7,25 @@
 import type { CodeLang, DocElement, ParsedDoc } from '../types'
 import { getAttr } from './parser'
 import { parseDsl, isFillable } from './dsl'
+import { escapeAttrValue } from './text'
+
+export type MediaKind = 'img' | 'audio' | 'video'
+
+/** 插入媒体时文件选择框的类型过滤与标题（DECISIONS #103） */
+export const MEDIA_PICK: Record<MediaKind, { title: string; extensions: string[] }> = {
+  img: { title: '选择图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'] },
+  audio: { title: '选择音频', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'] },
+  video: { title: '选择视频', extensions: ['mp4', 'webm', 'ogv', 'mov', 'mkv'] }
+}
+
+/** 按选中的相对路径生成媒体骨架（DECISIONS #103） */
+export function mediaSnippetFor(kind: MediaKind, path: string): string {
+  const p = escapeAttrValue(path.trim())
+  // 默认居中对齐（DECISIONS #109）
+  if (kind === 'img') return `<img path="${p}" align="center" />`
+  if (kind === 'audio') return `<audio path="${p}" controls="1" align="center" />`
+  return `<video path="${p}" controls="1" align="center" />`
+}
 
 export type SnippetKind =
   | 'h1'
@@ -108,7 +127,7 @@ const SNIPPETS: Record<SnippetKind, string> = {
   datadef: '<datadef name="Item" lang="c#">\n  // 字段声明（类型 名称;），详见需求 6.4\n  string id;\n  string name;\n</datadef>',
   data: '<data class="Item" name="items" lang="c#" readwrite="rw">\n| id | name |\n| -- | ---- |\n|  |  |\n</data>',
   table: '<table>\n  <tr><th>列1</th><th>列2</th></tr>\n  <tr><td>内容</td><td>内容</td></tr>\n</table>',
-  img: '<img path="images/icon.png" />',
+  img: '<img path="images/icon.png" align="center" />',
   audio: '<audio path="audio/bgm.mp3" />',
   video: '<video path="video/intro.mp4" />',
   flow: `<flow name="Flow1" nodetype="Node" path="Data/flow.json" lang="c#">

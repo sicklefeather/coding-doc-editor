@@ -4,7 +4,7 @@
  * 渲染进程不碰 fs：读文档、写文档、项目根探测与弹窗、关联读取、同步写回全部走这里。
  */
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type {
   ApplyPayload,
   ApplyResult,
@@ -39,6 +39,7 @@ import {
   exportDocument
 } from './export/service'
 import { showRootDialog } from './rootDialog'
+import { importMediaFile } from './resourceImport'
 import {
   readExternalApps, readSettings, readTheme, readUiState,
   writeExternalApps, writeSettings, writeTheme, writeUiState
@@ -238,10 +239,16 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
 
   ipcMain.handle('export:pick-resource', async (_event, payload: ResourcePickRequest) => {
     const parent = getWindow()
+    const initial = payload.defaultPath
+      ? join(payload.projectRoot, dirname(payload.defaultPath.replace(/\\/g, '/')))
+      : null
     const options = {
-      title: '选择资源文件',
+      title: payload.title ?? '选择资源文件',
       properties: ['openFile' as const],
-      defaultPath: payload.base ? join(payload.projectRoot, payload.base) : payload.projectRoot
+      defaultPath: payload.base ? join(payload.projectRoot, payload.base) : (initial ?? payload.projectRoot),
+      filters: payload.extensions?.length
+        ? [{ name: '媒体文件', extensions: payload.extensions }]
+        : undefined
     }
     const result =
       parent && !parent.isDestroyed()
@@ -250,6 +257,32 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
     if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true }
     try {
       return { ok: true, ...(await describeResource(payload.projectRoot, result.filePaths[0], payload.base, payload.keepExt)) }
+    } catch (error) {
+      return { ok: false, message: (error as Error).message }
+    }
+  })
+
+  // 插入 / 更换媒体（DECISIONS #104）：选任意位置的图片，项目外的自动复制进项目
+  ipcMain.handle('media:pick', async (_event, payload: ResourcePickRequest) => {
+    const parent = getWindow()
+    const options = {
+      title: payload.title ?? '选择媒体文件',
+      properties: ['openFile' as const],
+      defaultPath: payload.defaultPath
+        ? join(payload.projectRoot, dirname(payload.defaultPath.replace(/\\/g, '/')))
+        : payload.projectRoot,
+      filters: payload.extensions?.length ? [{ name: '媒体文件', extensions: payload.extensions }] : undefined
+    }
+    const result =
+      parent && !parent.isDestroyed()
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true }
+    try {
+      // 导入目录取编辑器设置（DECISIONS #110）；normalizeMediaDir 保证不越出项目根
+      const mediaDir = readSettings().mediaDir ?? 'images'
+      const imported = await importMediaFile(payload.projectRoot, result.filePaths[0], mediaDir)
+      return { ok: true, ...imported }
     } catch (error) {
       return { ok: false, message: (error as Error).message }
     }

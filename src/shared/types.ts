@@ -358,6 +358,12 @@ export interface ResourcePickRequest {
   projectRoot: string
   base?: string
   keepExt?: boolean
+  /** 对话框标题（缺省「选择资源文件」），插入媒体时按类型定制 */
+  title?: string
+  /** 文件类型过滤（扩展名，不含点），如插入图片时限定 png/jpg/... */
+  extensions?: string[]
+  /** 对话框默认打开的相对路径（更换文件时定位到当前文件所在目录） */
+  defaultPath?: string
 }
 
 export interface ResourcePickResult {
@@ -367,6 +373,8 @@ export interface ResourcePickResult {
   fullPath?: string
   /** 相对基准路径、按 keepExt 处理后的显示值（与导出一致） */
   value?: string
+  /** 媒体导入：文件原本在项目外、已复制进 images/ 时为 true */
+  copied?: boolean
   warning?: string
   message?: string
 }
@@ -435,6 +443,8 @@ export interface CodingDocApi {
   exportDoc(payload: ExportRequest): Promise<ExportResult>
   checkExportStale(payload: ExportStaleRequest): Promise<{ stale: boolean; message?: string }>
   pickResource(payload: ResourcePickRequest): Promise<ResourcePickResult>
+  /** 插入 / 更换媒体：选任意位置文件，项目外的复制进项目（DECISIONS #104） */
+  pickMedia(payload: ResourcePickRequest): Promise<ResourcePickResult>
   getExternalApps(): Promise<ExternalAppsConfig>
   saveExternalApps(config: ExternalAppsConfig): Promise<ExternalAppsConfig>
   resourceInfo(target: ResourceTarget): Promise<ResourceInfoResult>

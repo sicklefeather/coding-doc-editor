@@ -55,7 +55,9 @@ export interface FakeBridge {
   askCounts: number[]
   savedUi: PersistedUiState[]
   savedDocs: Array<{ path: string; content: string }>
+  savedSettings: WorkspaceSettings[]
   applied: ApplyPayload[]
+  resourcePickRequests: Array<Record<string, unknown>>
   closed: number
 }
 
@@ -73,6 +75,8 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
   const savedUi: PersistedUiState[] = []
   const savedDocs: Array<{ path: string; content: string }> = []
   const applied: ApplyPayload[] = []
+  const resourcePickRequests: Array<Record<string, unknown>> = []
+  const savedSettings: WorkspaceSettings[] = []
   const files = options.files ?? {}
 
   const record: FakeBridge = {
@@ -80,7 +84,9 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
     askCounts,
     savedUi,
     savedDocs,
+    savedSettings,
     applied,
+    resourcePickRequests,
     closed: 0
   }
 
@@ -160,8 +166,14 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
       calls.push('checkExportStale')
       return options.exportStale ?? { stale: false }
     },
-    pickResource: async () => {
+    pickResource: async (payload?: Record<string, unknown>) => {
       calls.push('pickResource')
+      if (payload) resourcePickRequests.push(payload)
+      return options.resourcePick ?? { ok: false, canceled: true }
+    },
+    pickMedia: async (payload?: Record<string, unknown>) => {
+      calls.push('pickMedia')
+      if (payload) resourcePickRequests.push(payload)
       return options.resourcePick ?? { ok: false, canceled: true }
     },
     getExternalApps: async () => {
@@ -217,6 +229,7 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
     getWorkspaceSettings: async () => options.settings ?? { ...DEFAULT_WORKSPACE_SETTINGS },
     saveWorkspaceSettings: async (next: WorkspaceSettings) => {
       calls.push('saveWorkspaceSettings')
+      savedSettings.push(next)
       return next
     },
     getUiState: async () => options.ui ?? null,

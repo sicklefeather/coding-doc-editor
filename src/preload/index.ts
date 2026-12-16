@@ -38,6 +38,7 @@ const api: CodingDocApi = {
   exportDoc: (payload: ExportRequest) => ipcRenderer.invoke('export:run', payload),
   checkExportStale: (payload: ExportStaleRequest) => ipcRenderer.invoke('export:stale', payload),
   pickResource: (payload: ResourcePickRequest) => ipcRenderer.invoke('export:pick-resource', payload),
+  pickMedia: (payload: ResourcePickRequest) => ipcRenderer.invoke('media:pick', payload),
   getExternalApps: () => ipcRenderer.invoke('external:apps-get'),
   saveExternalApps: (config: ExternalAppsConfig) => ipcRenderer.invoke('external:apps-set', config),
   resourceInfo: (target: ResourceTarget) => ipcRenderer.invoke('external:resource-info', target),

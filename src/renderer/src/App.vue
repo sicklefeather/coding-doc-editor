@@ -9,6 +9,8 @@ import ActivityBar from './components/workspace/ActivityBar.vue'
 import SidebarExplorer from './components/workspace/SidebarExplorer.vue'
 import SidebarOutline from './components/workspace/SidebarOutline.vue'
 import EditorGroup from './components/workspace/EditorGroup.vue'
+import SettingsWindow from './components/SettingsWindow.vue'
+import { settingsWindowOpen } from './stores/settingsWindow'
 import { useTheme } from './stores/theme'
 import { markdownToTags } from '@shared/doc/markdown'
 import { THEME_VARIABLES, type ThemeMode, type ThemePalette } from '@shared/theme'
@@ -242,5 +244,7 @@ async function onThemeVariable(name: keyof ThemePalette, event: Event): Promise<
       </span>
       <span v-if="toast">{{ toast }}</span>
     </footer>
+
+    <SettingsWindow v-if="settingsWindowOpen" />
   </div>
 </template>

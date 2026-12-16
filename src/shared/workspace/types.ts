@@ -56,6 +56,8 @@ export interface WorkspaceSettings {
   includeGlobs: string[]
   /** 目录遍历时跳过的目录名 */
   excludeDirs: string[]
+  /** 插入媒体时，项目外文件复制进项目的相对目录（默认 images）；DECISIONS #110 */
+  mediaDir?: string
 }
 
 export type SidebarView = 'explorer' | 'outline'
@@ -96,7 +98,18 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
     '.idea',
     'Library',
     'Temp'
-  ]
+  ],
+  mediaDir: 'images'
+}
+
+/** 清洗媒体导入目录：去首尾斜杠与 . 段，拒绝绝对路径 / 越界 ..，空则退回默认 */
+export function normalizeMediaDir(value: unknown): string {
+  if (typeof value !== 'string') return DEFAULT_WORKSPACE_SETTINGS.mediaDir!
+  const cleaned = value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  if (!cleaned || /^[A-Za-z]:/.test(cleaned)) return DEFAULT_WORKSPACE_SETTINGS.mediaDir!
+  const segments = cleaned.split('/')
+  if (segments.some((seg) => seg === '..' || seg === '.')) return DEFAULT_WORKSPACE_SETTINGS.mediaDir!
+  return segments.join('/')
 }
 
 export const DEFAULT_SIDEBAR: SidebarState = { view: 'explorer', width: 264, collapsed: false }

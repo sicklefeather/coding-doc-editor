@@ -36,7 +36,10 @@ import {
   splitBlock,
   toggleList
 } from '@shared/doc/edit'
-import { snippetFor, dataSnippetForDoc, SNIPPET_GROUPS, type SnippetKind } from '@shared/doc/snippets'
+import {
+  snippetFor, dataSnippetForDoc, mediaSnippetFor, MEDIA_PICK,
+  SNIPPET_GROUPS, type SnippetKind
+} from '@shared/doc/snippets'
 
 function el(source: string, needle: string) {
   const parsed = parseDocument(source)
@@ -484,6 +487,16 @@ ItemStats stats;
     expect(dataSnippetForDoc(parseDocument('<h1>无结构定义</h1>'))).toBe(snippetFor('data'))
   })
 
+  it('媒体骨架用选中路径，按类型带控件与扩展名过滤（DECISIONS #103）', () => {
+    expect(mediaSnippetFor('img', 'Images/hero.png')).toBe('<img path="Images/hero.png" align="center" />')
+    expect(mediaSnippetFor('audio', 'audio/bgm.mp3')).toBe('<audio path="audio/bgm.mp3" controls="1" align="center" />')
+    expect(mediaSnippetFor('video', 'video/a b.mp4')).toContain('path="video/a b.mp4"')
+    // 引号 & 转义
+    expect(mediaSnippetFor('img', 'a&b.png')).toBe('<img path="a&amp;b.png" align="center" />')
+    expect(MEDIA_PICK.img.extensions).toContain('png')
+    expect(MEDIA_PICK.video.title).toContain('选择视频')
+  })
+
   it('每个骨架都语法合法、无解析错误', () => {
     for (const kind of kinds) {
       const parsed = parseDocument(snippetFor(kind))
@@ -531,14 +544,14 @@ ItemStats stats;
     expect(code.source).toBe('<p>AAAA<code inline="1">代码</code>BBBB</p>')
 
     const img = insertSkeleton(before, parsed, snippetFor('img'), { nodeStart: 0, offset: 4 })
-    expect(img.source).toBe('<p>AAAA</p>\n<img path="images/icon.png" />\n<p>BBBB</p>')
+    expect(img.source).toBe('<p>AAAA</p>\n<img path="images/icon.png" align="center" />\n<p>BBBB</p>')
   })
 
   it('没有光标时插入到文末', () => {
     const before = '<h1>标题</h1>'
     const parsed = parseDocument(before)
     const outcome = insertSkeleton(before, parsed, snippetFor('img'), null)
-    expect(outcome.source).toBe('<h1>标题</h1>\n<img path="images/icon.png" />\n')
+    expect(outcome.source).toBe('<h1>标题</h1>\n<img path="images/icon.png" align="center" />\n')
     expect(parseDocument(outcome.source).diagnostics).toHaveLength(0)
   })
 

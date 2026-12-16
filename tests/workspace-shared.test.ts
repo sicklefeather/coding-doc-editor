@@ -116,3 +116,19 @@ describe('排除目录', () => {
     expect(isExcludedDir('Assets', ['assets'])).toBe(true)
   })
 })
+
+describe('媒体导入目录清洗（DECISIONS #110）', () => {
+  it('保留合法相对目录、清理首尾斜杠', async () => {
+    const { normalizeMediaDir } = await import('@shared/workspace/types')
+    expect(normalizeMediaDir('Assets/Images')).toBe('Assets/Images')
+    expect(normalizeMediaDir('/res/img/')).toBe('res/img')
+    expect(normalizeMediaDir('  ')).toBe('images')
+  })
+
+  it('拒绝绝对路径与 .. 越界，退回默认', async () => {
+    const { normalizeMediaDir } = await import('@shared/workspace/types')
+    expect(normalizeMediaDir('C:/Windows')).toBe('images')
+    expect(normalizeMediaDir('../escape')).toBe('images')
+    expect(normalizeMediaDir('a/../b')).toBe('images')
+  })
+})

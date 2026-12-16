@@ -3,7 +3,7 @@
  * 工作区状态（阶段 2.5）：多标签、分屏 / 合并、持久化恢复、关闭汇总提醒、资源管理器根
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import App from '@renderer/App.vue'
 import { pathKey } from '@renderer/stores/workspace'
@@ -593,6 +593,55 @@ describe('打开文件夹（需求 4.8.2）', () => {
     await nextTick()
 
     expect(wrapper.find('[data-action="close-folder"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('设置窗口（DECISIONS #112）', () => {
+  it('左下角齿轮打开模态设置窗口，保存媒体导入目录写回设置', async () => {
+    const { bridge } = await freshWorkspace()
+    const wrapper = mount(App)
+    await nextTick()
+
+    // 设置入口在活动栏底部，不在侧边栏头部
+    expect(wrapper.find('[data-action="explorer-settings"]').exists()).toBe(false)
+    const gear = wrapper.find('[data-activity="settings"]')
+    expect(gear.exists()).toBe(true)
+    expect(wrapper.find('.settings-window').exists()).toBe(false)
+    await gear.trigger('click')
+    await nextTick()
+    expect(wrapper.find('.settings-window').exists()).toBe(true)
+    expect(wrapper.find('.modal-backdrop').exists()).toBe(true)
+
+    // 改媒体导入目录并保存
+    const input = wrapper.find('[data-field="media-dir"]')
+    expect(input.exists()).toBe(true)
+    await input.setValue('Assets/Textures')
+    await wrapper.find('[data-action="save-settings"]').trigger('click')
+    await flushPromises()
+
+    expect(bridge.calls).toContain('saveWorkspaceSettings')
+    expect(bridge.savedSettings[0]?.mediaDir).toBe('Assets/Textures')
+    expect(wrapper.find('.settings-window').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('点关闭按钮 / Esc 关闭设置窗口且不保存', async () => {
+    await freshWorkspace()
+    const wrapper = mount(App)
+    await nextTick()
+    await wrapper.find('[data-activity="settings"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.settings-window').exists()).toBe(true)
+    await wrapper.find('[data-action="close-settings"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.settings-window').exists()).toBe(false)
+
+    await wrapper.find('[data-activity="settings"]').trigger('click')
+    await nextTick()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('.settings-window').exists()).toBe(false)
     wrapper.unmount()
   })
 })

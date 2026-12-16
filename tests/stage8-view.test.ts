@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** 阶段 8 渲染：媒体展示 / 右键菜单 / Markdown 粘贴（需求 5.10 / 8.1 / 5.0.4） */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import DocumentView from '@renderer/components/DocumentView.vue'
@@ -66,7 +66,7 @@ describe('内联媒体渲染（需求 5.10）', () => {
     const wrapper = mount(DocumentView, { props: { session } })
     await flushPromises()
     const block = wrapper.findComponent(MediaBlock)
-    expect(block.attributes('class')).toContain('align-left')
+    expect(block.attributes('class')).toContain('align-center')
     expect(block.text()).toContain('align 只能是 left / center / right')
     expect(block.text()).toContain('width 只能是像素或百分比')
   })
@@ -96,7 +96,8 @@ describe('外部程序右键菜单（需求 8.1）', () => {
     const menu = wrapper.findComponent(ResourceContextMenu)
     expect(menu.exists()).toBe(true)
     expect(menu.text()).toContain('打开方式')
-    await menu.find('.resource-submenu').trigger('mouseenter')
+    const openWithParent = menu.find('[data-action="open-with"]').element.parentElement as HTMLElement
+    openWithParent.dispatchEvent(new MouseEvent('mouseenter'))
     await nextTick()
     expect(wrapper.findComponent(ResourceContextMenu).text()).toContain('Photoshop')
     await menu.find('[data-action="open-system-direct"]').trigger('click')
@@ -143,5 +144,134 @@ describe('Markdown 输入转换（需求 5.0.4）', () => {
     await flushPromises()
     expect(session.state.source).toContain('普通文本')
     expect(session.state.source).not.toContain('<p>普通文本</p>')
+  })
+})
+
+describe('编辑模式插入 / 更换媒体（DECISIONS #103）', () => {
+  it('插入图片弹文件选择框，选中路径写进 img 的 path', async () => {
+    const { session, bridge } = prepare('<p>正文</p>', {
+      resourcePick: { ok: true, fullPath: 'Images/chosen.png', value: 'Images/chosen.png' }
+    })
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.find('select.tb-insert').setValue('img')
+    await flushPromises()
+    expect(bridge.calls).toContain('pickMedia')
+    const payload = bridge.resourcePickRequests[0]
+    expect(payload.title).toBe('选择图片')
+    expect(payload.extensions).toContain('png')
+    expect(payload.projectRoot).toBe('/proj')
+    expect(session.state.source).toContain('<img path="Images/chosen.png" align="center" />')
+  })
+
+  it('取消文件选择则不插入媒体', async () => {
+    const { session } = prepare('<p>正文</p>', {
+      resourcePick: { ok: false, canceled: true }
+    })
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.find('select.tb-insert').setValue('img')
+    await flushPromises()
+    expect(session.state.source).not.toContain('<img')
+  })
+
+  it('媒体块没有独立的「更换」按钮，更换统一走右键菜单（DECISIONS #111）', async () => {
+    const { session } = prepare('<img path="Images/old.png" />')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    expect(wrapper.find('[data-action="media-pick"]').exists()).toBe(false)
+  })
+
+  async function openMediaMenu(wrapper: ReturnType<typeof mount>): Promise<void> {
+    const block = wrapper.find('.media-block').element as HTMLElement
+    block.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 }))
+    await flushPromises()
+  }
+
+  async function hoverSubmenu(wrapper: ReturnType<typeof mount>, action: string): Promise<void> {
+    const parent = wrapper.find(`[data-action="${action}"]`).element.parentElement as HTMLElement
+    parent.dispatchEvent(new MouseEvent('mouseenter'))
+    await flushPromises()
+  }
+
+  it('编辑模式右键图片：层级菜单 + 子菜单打勾写回属性（DECISIONS #106）', async () => {
+    const { session } = prepare('<img path="Images/hero.png" align="left" />')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await openMediaMenu(wrapper)
+    // 主菜单是一列文字项 + ▸，不是按钮组 / 输入框
+    expect(wrapper.find('[data-action="align-menu"]').text()).toContain('▸')
+    expect(wrapper.find('[data-action="size-menu"]').text()).toContain('▸')
+    expect(wrapper.find('.rm-row').exists()).toBe(false)
+
+    // 对齐 ▸ → 左对齐当前打勾
+    await hoverSubmenu(wrapper, 'align-menu')
+    expect(wrapper.find('[data-action="align-left"]').classes()).toContain('checked')
+    // 选右对齐
+    await wrapper.find('[data-action="align-right"]').trigger('click')
+    await flushPromises()
+    expect(session.state.source).toContain('align="right"')
+
+    // 大小 ▸ → 宽度 50%
+    await hoverSubmenu(wrapper, 'size-menu')
+    // 8 档预设齐全（DECISIONS #108）
+    for (const p of ['20', '25', '40', '50', '60', '75', '80', '100']) {
+      expect(wrapper.find(`[data-action="width-${p}"]`).exists()).toBe(true)
+    }
+    await wrapper.find('[data-action="width-50"]').trigger('click')
+    await flushPromises()
+    expect(session.state.source).toContain('width="50%"')
+
+    // 自定义尺寸 / 图注走 prompt（带「…」的项）
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('320')
+    await hoverSubmenu(wrapper, 'size-menu')
+    await wrapper.find('[data-action="width-custom"]').trigger('click')
+    await flushPromises()
+    expect(promptSpy).toHaveBeenCalled()
+    expect(session.state.source).toContain('width="320"')
+    promptSpy.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('点击主菜单项也能展开子菜单，再点收起（DECISIONS #107）', async () => {
+    const { session } = prepare('<img path="Images/hero.png" />')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await openMediaMenu(wrapper)
+    // 初始子菜单未展开
+    expect(wrapper.find('[data-action="align-left"]').exists()).toBe(false)
+    // 点击「对齐 ▸」展开
+    await wrapper.find('[data-action="align-menu"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-action="align-left"]').exists()).toBe(true)
+    // 再点一次收起
+    await wrapper.find('[data-action="align-menu"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-action="align-left"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('阅读模式右键媒体不显示层级编辑菜单', async () => {
+    const { session } = prepare('<img path="Images/hero.png" />', {}, 'read')
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await openMediaMenu(wrapper)
+    expect(wrapper.find('[data-action="align-menu"]').exists()).toBe(false)
+    expect(wrapper.find('[data-action="size-menu"]').exists()).toBe(false)
+  })
+
+  it('菜单里的更换文件入口复用 pickMedia（DECISIONS #105）', async () => {
+    const { session, bridge } = prepare('<img path="Images/hero.png" />', {
+      resourcePick: { ok: true, fullPath: 'Images/new.png', value: 'Images/new.png' }
+    })
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    const block = wrapper.find('.media-block').element as HTMLElement
+    block.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 }))
+    await flushPromises()
+    await wrapper.find('[data-action="change-media"]').trigger('click')
+    await flushPromises()
+    expect(bridge.calls).toContain('pickMedia')
+    expect(session.state.source).toContain('path="Images/new.png"')
   })
 })

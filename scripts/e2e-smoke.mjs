@@ -2071,17 +2071,28 @@ try {
     await new Promise((r) => setTimeout(r, 700))
   })()`)
   const menu = JSON.parse(await s8Cdp.evaluate(`(async () => {
-    const sub = document.querySelector('.resource-submenu')
-    sub?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    const openWith = document.querySelector('.resource-menu [data-action="open-with"]')
+    openWith?.click()
     await new Promise((r) => setTimeout(r, 200))
+    const children = document.querySelector('.resource-menu-children')
+    const rect = children?.getBoundingClientRect()
     return JSON.stringify({
       exists: Boolean(document.querySelector('.resource-menu')),
-      text: document.querySelector('.resource-menu')?.textContent ?? ''
+      text: document.querySelector('.resource-menu')?.textContent ?? '',
+      // 子菜单必须在视口内可见（position:absolute 相对父项，而非 fixed 跑到屏幕外）——DECISIONS #107
+      subVisible: Boolean(rect) && rect.width > 0 && rect.left >= 0 && rect.right <= window.innerWidth,
+      subRect: rect ? { left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) } : null,
+      vw: window.innerWidth
     })
   })()`))
   check(
     '阶段 8：右键资源出现「打开方式」菜单（含已配置程序）',
     menu.exists && menu.text.includes('打开方式') && menu.text.includes('Photoshop'),
+    JSON.stringify(menu)
+  )
+  check(
+    '阶段 8：二级菜单在视口内可见（未被 fixed 定位推出屏幕）',
+    menu.subVisible,
     JSON.stringify(menu)
   )
 
