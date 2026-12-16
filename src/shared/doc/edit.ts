@@ -1225,6 +1225,80 @@ export function mergeWithPrevBlock(
   }
 }
 
+/**
+ * 列表项 Tab 缩进（DECISIONS #118）：把当前 li 移进前一个兄弟 li，形成子列表。
+ * - 前一个 li 已有 ul/ol 子列表：把当前 li 追加到该子列表末尾；
+ * - 否则新建一个与父列表同标签的子列表包住当前 li。
+ * 当前 li 是首项 / 不在列表里 / 父级不是列表 → 原样返回。
+ * 用倒序替换（先删靠后的当前 li，再改靠前的前一项）避免偏移漂移。
+ */
+export function indentListItem(
+  source: string,
+  parsed: ParsedDoc,
+  nodeStart: number
+): EditOutcome {
+  const found = locateOrNull(source, parsed, nodeStart)
+  if (!found) return unchanged(source)
+  const element = found.element
+  if (element.tag !== 'li') return unchanged(source)
+  const parent = found.parent
+  if (!parent || !LIST_TAGS.has(parent.tag)) return unchanged(source)
+  if (!isInlineContent(element)) return unchanged(source)
+
+  // 前一个兄弟 li（parent.children 里按源码顺序，跳过空白文本节点）
+  let prev: DocElement | null = null
+  for (const child of parent.children) {
+    if (child.type !== 'element' || child.tag !== 'li') continue
+    if (child.start >= element.start) break
+    prev = child
+  }
+  if (!prev) return unchanged(source) // 首项无法缩进
+
+  const currentMarkup = source.slice(element.start, element.end) // <li>...</li>
+
+  // 删除当前 li 整行：吞前导缩进 + 块后换行（块在末尾则吃块前换行），沿用 removeEmptyBlock 规则
+  let from = element.start
+  let to = element.end
+  const lineStart = source.lastIndexOf('\n', from - 1) + 1
+  if (/^[ \t]*$/.test(source.slice(lineStart, from))) from = lineStart
+  const after = /^[ \t]*\r?\n/.exec(source.slice(to))
+  if (after) to += after[0].length
+  else {
+    const before = /\r?\n[ \t]*$/.exec(source.slice(0, from))
+    if (before) from -= before[0].length
+  }
+
+  // 前一个 li 里已有的子列表（ul/ol）
+  const subList = prev.children.find(
+    (child): child is DocElement => child.type === 'element' && LIST_TAGS.has(child.tag)
+  )
+  // 先删当前 li（位置靠后）
+  let next = replaceRange(source, from, to, '')
+
+  let focusStart: number
+  if (subList) {
+    // 追加到已有子列表末尾（在 </ul> 前）
+    const closeTag = `</${subList.tag}>`
+    const insertAt = subList.end - closeTag.length
+    next = replaceRange(next, insertAt, insertAt, currentMarkup)
+    focusStart = insertAt
+  } else {
+    // 新建子列表插入前一个 li 的 </li> 前
+    const closeTag = `</${prev.tag}>`
+    const insertAt = prev.end - closeTag.length
+    const subTag = parent.tag
+    next = replaceRange(next, insertAt, insertAt, `<${subTag}>${currentMarkup}</${subTag}>`)
+    focusStart = insertAt + subTag.length + 2 // `<${subTag}>`.length
+  }
+
+  return {
+    source: next,
+    changed: true,
+    focusStart,
+    focusOffset: 0
+  }
+}
+
 export function removeEmptyBlock(
   source: string,
   parsed: ParsedDoc,

@@ -19,6 +19,7 @@ import {
   setElementAttrs as setElementAttrsEdit,
   removeEmptyBlock as removeEmptyBlockEdit,
   mergeWithPrevBlock as mergeWithPrevBlockEdit,
+  indentListItem as indentListItemEdit,
   insertTableRow as insertTableRowEdit,
   insertTableColumn as insertTableColumnEdit,
   removeTableRow as removeTableRowEdit,
@@ -171,6 +172,8 @@ export interface DocSession {
   removeEmptyBlock(nodeStart: number): EditOutcome | null
   /** 非空块块首按 Backspace：并入紧邻的上一块，光标落接缝处 */
   mergeWithPrevBlock(nodeStart: number): EditOutcome | null
+  /** 列表项 Tab：缩进成上一个兄弟项的子列表（DECISIONS #118） */
+  indentListItem(nodeStart: number): EditOutcome | null
   /** 表格按索引增删行列的底层方法（DECISIONS #92）；UI 入口是右键菜单的 tableAction（#94） */
   insertTableRow(nodeStart: number): EditOutcome | null
   insertTableColumn(nodeStart: number): EditOutcome | null
@@ -717,6 +720,11 @@ export function createDocSession(path: string): DocSession {
     return commit(mergeWithPrevBlockEdit(state.source, parsed.value, nodeStart), 'struct')
   }
 
+  function indentListItem(nodeStart: number): EditOutcome | null {
+    if (!guardEdit()) return null
+    return commit(indentListItemEdit(state.source, parsed.value, nodeStart), 'struct')
+  }
+
   function insertTableRow(nodeStart: number): EditOutcome | null {
     if (!guardEdit()) return null
     return commit(insertTableRowEdit(state.source, parsed.value, nodeStart), 'struct')
@@ -892,6 +900,7 @@ export function createDocSession(path: string): DocSession {
     setElementRaw,
     removeEmptyBlock,
     mergeWithPrevBlock,
+    indentListItem,
     insertTableRow,
     insertTableColumn,
     removeTableRow,

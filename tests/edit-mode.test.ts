@@ -384,6 +384,39 @@ describe('编辑模式：可编辑块与工具栏', () => {
     wrapper.unmount()
   })
 
+  it('编辑模式空列表项按 Tab 缩进成子列表（DECISIONS #118）', async () => {
+    const session = prepare()
+    const doc = '<ul>\n  <li>父</li>\n  <li></li>\n</ul>'
+    session.state.source = doc
+    session.state.savedSource = doc
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+
+    const blocks = wrapper.findAll('.doc-editable[data-tag="li"]')
+    expect(blocks).toHaveLength(2)
+    const emptyLi = blocks[1].element as HTMLElement
+    emptyLi.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+    await flushPromises()
+
+    expect(session.state.source).toBe('<ul>\n  <li>父<ul><li></li></ul></li>\n</ul>')
+    expect(session.dirty.value).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('列表首项按 Tab 不缩进（DECISIONS #118）', async () => {
+    const session = prepare()
+    const doc = '<ul>\n  <li>首</li>\n  <li>次</li>\n</ul>'
+    session.state.source = doc
+    session.state.savedSource = doc
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+    const firstLi = wrapper.findAll('.doc-editable[data-tag="li"]')[0].element as HTMLElement
+    firstLi.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(session.state.source).toBe(doc)
+    wrapper.unmount()
+  })
+
   it('点击行首胶囊左半区 → 光标落到胶囊左侧（DECISIONS #90）', async () => {
     const session = prepare()
     const doc = '<p><linkfield name="A.B" lang="c#" />DEF</p>'

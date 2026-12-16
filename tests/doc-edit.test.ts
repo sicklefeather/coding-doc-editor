@@ -18,6 +18,7 @@ import {
   setBlockAsCode,
   removeEmptyBlock,
   mergeWithPrevBlock,
+  indentListItem,
   insertTableRow,
   insertTableColumn,
   removeTableRow,
@@ -713,5 +714,52 @@ describe('空行按 Backspace 删除该块', () => {
     expect(removeEmptyBlock(one, parseDocument(one), 0).changed).toBe(false)
     const two = '<p><txt bold="1"></txt></p>\n<p>后</p>'
     expect(removeEmptyBlock(two, parseDocument(two), 0).changed).toBe(false)
+  })
+})
+
+describe('列表项 Tab 缩进（DECISIONS #118）', () => {
+  function lastTopLiestart(src: string): number {
+    const parsed = parseDocument(src)
+    const list = parsed.nodes.find((n) => n.type === 'element' && (n.tag === 'ul' || n.tag === 'ol')) as DocElement
+    const lis = list.children.filter((n) => n.type === 'element' && n.tag === 'li')
+    return lis[lis.length - 1].start
+  }
+
+  it('空列表项缩进成父项的子列表', () => {
+    const src = '<ul>\n  <li>父</li>\n  <li></li>\n</ul>'
+    const parsed = parseDocument(src)
+    const start = lastTopLiestart(src)
+    const out = indentListItem(src, parsed, start)
+    expect(out.changed).toBe(true)
+    expect(out.source).toBe('<ul>\n  <li>父<ul><li></li></ul></li>\n</ul>')
+    expect(parseDocument(out.source).diagnostics).toHaveLength(0)
+  })
+
+  it('非空列表项也能缩进，子列表沿用父列表标签（ol）', () => {
+    const src = '<ol>\n  <li>父</li>\n  <li>子</li>\n</ol>'
+    const parsed = parseDocument(src)
+    const out = indentListItem(src, parsed, lastTopLiestart(src))
+    expect(out.changed).toBe(true)
+    expect(out.source).toBe('<ol>\n  <li>父<ol><li>子</li></ol></li>\n</ol>')
+    expect(parseDocument(out.source).diagnostics).toHaveLength(0)
+  })
+
+  it('前一个 li 已有子列表时，追加到子列表末尾而非新建', () => {
+    const src = '<ul>\n  <li>父<ul><li>子1</li></ul></li>\n  <li>子2</li>\n</ul>'
+    const parsed = parseDocument(src)
+    const out = indentListItem(src, parsed, lastTopLiestart(src))
+    expect(out.changed).toBe(true)
+    expect(out.source).toBe('<ul>\n  <li>父<ul><li>子1</li><li>子2</li></ul></li>\n</ul>')
+    expect(parseDocument(out.source).diagnostics).toHaveLength(0)
+  })
+
+  it('首项 / 非列表项 / 不在列表里的 li 不缩进', () => {
+    const first = '<ul>\n  <li>首</li>\n  <li>次</li>\n</ul>'
+    const parsed = parseDocument(first)
+    const firstLi = parsed.nodes[0].children[1] as DocElement
+    expect(indentListItem(first, parsed, firstLi.start).changed).toBe(false)
+
+    const para = '<p>文字</p>'
+    expect(indentListItem(para, parseDocument(para), 0).changed).toBe(false)
   })
 })

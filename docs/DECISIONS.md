@@ -990,3 +990,10 @@
 - **决定**：空列表项（li）按 Backspace → 调用 `toggleList(start, 父列表标签)` 退出列表，变成跟在列表后的空段落（光标落进去可继续输入）；再按一次 Backspace 才走 `removeEmptyBlock` 删掉该空段落。非列表空块行为不变。
 - **原因**：符合主流编辑器的退格语义，也与用户 workaround（工具栏消除列表）一致。
 - **影响**：列表项空行现在有两步退格（退出列表 → 删行），列表结构用既有 toggleList 拆分逻辑（多列表项时拆成前列表 + 段落 + 后列表）。空块判定见 #116。E2E 用真实键盘事件（CDP `Input.dispatchKeyEvent`）复现验证。验证：typecheck 三端全绿、`npm test` 485/485、build 成功、`npm run e2e` 101/101（新增 1 项真实按键断言）。
+
+## 118. 列表项 Tab 缩进成子列表（推翻 #39 的「Tab 不做」）
+
+- **问题**：用户反馈空列表项按 Tab 没反应，期望能像主流编辑器那样 Tab 缩进、形成嵌套列表。
+- **决定**：新增纯函数 `indentListItem`（edit.ts）：当前 li 有前一个兄弟 li 时，把它移进前一个 li——若前一个 li 已有 ul/ol 子列表则追加到该子列表末尾，否则新建一个与父列表同标签的子列表包住它。首项 / 非列表项 / 非 inline 内容不变。EditableBlock 的 Tab 从"拦住"改为调用 `session.indentListItem`（Shift+Tab 仍拦住）。倒序替换防偏移漂移。
+- **原因**：#39 阶段早期为避免 contenteditable 破坏文档结构而拦住 Tab，列为"留到后续阶段"；现在用户明确要求，用区间改写而非浏览器默认行为实现，安全。
+- **影响**：Tab 真正改源码结构。沿用既有约束——含子列表的父 li 因 `isInlineContent=false` 在编辑模式只读（用户确认接受），子 li 自身仍可编辑、可继续 Tab 加深层级。非列表项的 Tab 仍被拦住（不插入不可见制表符）。验证：typecheck 三端全绿、`npm test` 491/491、build 成功、`npm run e2e` 102/102（新增 1 项真实 Tab 键断言与 4 项纯函数断言）。

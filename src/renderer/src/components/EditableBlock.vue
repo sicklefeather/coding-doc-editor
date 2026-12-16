@@ -336,8 +336,15 @@ function onKeydown(event: KeyboardEvent): void {
   }
 
   if (event.key === 'Tab') {
-    // 本期不做列表缩进；拦住 Tab，避免插入不可见的制表符（见待办事项）
     event.preventDefault()
+    // 列表项 Tab：缩进成上一个兄弟项的子列表（DECISIONS #118）；
+    // 非列表项仍拦住 Tab，避免插入不可见的制表符
+    if (props.tag !== 'li' || event.shiftKey) return
+    const outcome = session.indentListItem(props.node.start)
+    if (outcome?.changed) skipBlurWrite = true
+    if (outcome?.changed && outcome.focusStart !== undefined) {
+      session.requestCaret(outcome.focusStart, outcome.focusOffset ?? 0)
+    }
   }
 }
 

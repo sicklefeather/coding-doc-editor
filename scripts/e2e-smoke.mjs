@@ -1183,6 +1183,44 @@ const placeNav = (el, from) => {
     JSON.stringify({ afterEnter, ...backResult, ...beforeBack })
   )
 
+  /* ---- 列表项 Tab 缩进成子列表（DECISIONS #118，真实按键） ---- */
+  // reload 恢复干净源码（前面的诊断改过文档），重开编辑模式
+  await wsCdp.send('Page.reload')
+  await sleep(2200)
+  await wsCdp.evaluate(`(async () => {
+    document.querySelector('[data-mode="edit"]')?.click()
+    await new Promise((r) => setTimeout(r, 600))
+  })()`)
+  await wsCdp.evaluate(`(() => {
+    // 取第一个 ul 的第二个 li（保证有前一个兄弟）
+    const firstList = document.querySelector('.doc-editable[data-tag="li"]')?.parentElement
+    const lis = [...(firstList?.querySelectorAll(':scope > .doc-editable[data-tag="li"]') ?? [])]
+    const target = lis[1] ?? lis[lis.length - 1]
+    if (!target) return
+    const r = document.createRange()
+    r.selectNodeContents(target)
+    r.collapse(true)
+    const sel = window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(r)
+    target.focus()
+  })()`)
+  await wsCdp.key('Tab', 'Tab', 9)
+  await sleep(500)
+  const tabResult = JSON.parse(await wsCdp.evaluate(`(() => {
+    // 子列表项：一个 .doc-editable li，它的直属 ul/ol 的父元素是另一个 li
+    const nested = [...document.querySelectorAll('.doc-editable[data-tag="li"]')].some((li) => {
+      const list = li.parentElement
+      return (list?.tagName === 'UL' || list?.tagName === 'OL') && list.parentElement?.tagName === 'LI'
+    })
+    return JSON.stringify({ nested })
+  })()`))
+  check(
+    '列表项按真实 Tab 键缩进成子列表（DECISIONS #118）',
+    tabResult.nested,
+    JSON.stringify(tabResult)
+  )
+
   wsCdp.close()
   wsChild.kill()
   await sleep(800)
