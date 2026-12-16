@@ -130,8 +130,25 @@ export function isInlineContent(element: DocElement): boolean {
   return true
 }
 
-/** 把块的子节点摊平成 runs；`<txt>` 属性按「内层覆盖外层」合并（需求 5.3.1） */
-export function runsFromElement(element: DocElement, inherited: TxtStyle = {}): InlineRun[] {
+/**
+ * 列表项里第一个块级子元素（ul/ol）的起始偏移；没有则返回 null。
+ * Typora 式嵌套列表：li 的文字编辑区止于子列表之前（DECISIONS #119）。
+ */
+export function listItemChildStart(element: DocElement): number | null {
+  if (element.tag !== 'li') return null
+  let start: number | null = null
+  for (const child of element.children) {
+    if (child.type === 'element' && LIST_TAGS.has(child.tag)) {
+      if (start === null || child.start < start) start = child.start
+    }
+  }
+  return start
+}
+
+/** 把块的子节点摊平成 runs；`<txt>` 属性按「内层覆盖外层」合并（需求 5.3.1）
+ *  textOnly=true 时跳过 ul/ol 块级子元素（列表项只编辑自己的文字，DECISIONS #119）
+ */
+export function runsFromElement(element: DocElement, inherited: TxtStyle = {}, textOnly = false): InlineRun[] {
   const runs: InlineRun[] = []
 
   function push(run: InlineRun): void {
@@ -163,6 +180,8 @@ export function runsFromElement(element: DocElement, inherited: TxtStyle = {}): 
         push({ kind: 'text', text: node.text, style })
         continue
       }
+      // 嵌套列表不并入父项文字：父项编辑区止于子列表之前（DECISIONS #119）
+      if (textOnly && node.type === 'element' && LIST_TAGS.has(node.tag)) continue
       if (node.tag === 'txt') {
         walk(node.children, mergeStyle(style, styleFromAttrs(node.attrs)))
         continue
@@ -531,10 +550,13 @@ export function setBlockRuns(
   if (!found) return unchanged(source)
   const inner = innerRange(found.element, source)
   if (!inner) return unchanged(source)
+  // 嵌套列表的列表项：只替换文字部分，保留子列表（DECISIONS #119）
+  const childStart = listItemChildStart(found.element)
+  const end = childStart !== null ? childStart : inner.end
   const markup = runsToMarkup(runs)
-  if (source.slice(inner.start, inner.end) === markup) return unchanged(source)
+  if (source.slice(inner.start, end) === markup) return unchanged(source)
   return {
-    source: replaceRange(source, inner.start, inner.end, markup),
+    source: replaceRange(source, inner.start, end, markup),
     changed: true,
     focusStart: nodeStart,
     focusOffset: runsTextLength(runs)

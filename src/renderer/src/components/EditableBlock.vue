@@ -33,7 +33,11 @@ import {
   type CaretProbe
 } from '@renderer/dom/caret'
 
-const props = defineProps<{ node: DocElement; tag: string }>()
+// renderAs/textOnly：嵌套列表的父项只编辑自己的文字，子列表由外层单独渲染（DECISIONS #119）
+const props = withDefaults(
+  defineProps<{ node: DocElement; tag: string; renderAs?: string; textOnly?: boolean }>(),
+  { renderAs: undefined, textOnly: false }
+)
 const session = useDocSession()
 const theme = useTheme()
 const root = ref<HTMLElement | null>(null)
@@ -55,7 +59,7 @@ function runsSignature(runs: InlineRun[]): string {
     .join('\u0001')
 }
 
-const modelRuns = computed(() => runsFromElement(props.node))
+const modelRuns = computed(() => runsFromElement(props.node, {}, props.textOnly))
 /** 当前真正渲染到 DOM 的 runs；只在结构变化时替换，普通输入不动 */
 const displayRuns = ref<InlineRun[]>(modelRuns.value)
 let lastSignature = runsSignature(displayRuns.value)
@@ -391,7 +395,7 @@ function onPaste(event: ClipboardEvent): void {
   <!-- 无 linkfield：沿用 v-html，保持纯文本块的 DOM 契约不变 -->
   <component
     v-if="!hasAtom"
-    :is="tag"
+    :is="renderAs ?? tag"
     ref="root"
     class="doc-editable"
     :contenteditable="true"
@@ -408,7 +412,7 @@ function onPaste(event: ClipboardEvent): void {
   <!-- 含 linkfield：逐 run 渲染，胶囊作为不可编辑行内原子，光标可停两侧（DECISIONS #86） -->
   <component
     v-else
-    :is="tag"
+    :is="renderAs ?? tag"
     ref="root"
     class="doc-editable"
     :contenteditable="true"

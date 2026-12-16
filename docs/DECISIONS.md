@@ -997,3 +997,14 @@
 - **决定**：新增纯函数 `indentListItem`（edit.ts）：当前 li 有前一个兄弟 li 时，把它移进前一个 li——若前一个 li 已有 ul/ol 子列表则追加到该子列表末尾，否则新建一个与父列表同标签的子列表包住它。首项 / 非列表项 / 非 inline 内容不变。EditableBlock 的 Tab 从"拦住"改为调用 `session.indentListItem`（Shift+Tab 仍拦住）。倒序替换防偏移漂移。
 - **原因**：#39 阶段早期为避免 contenteditable 破坏文档结构而拦住 Tab，列为"留到后续阶段"；现在用户明确要求，用区间改写而非浏览器默认行为实现，安全。
 - **影响**：Tab 真正改源码结构。沿用既有约束——含子列表的父 li 因 `isInlineContent=false` 在编辑模式只读（用户确认接受），子 li 自身仍可编辑、可继续 Tab 加深层级。非列表项的 Tab 仍被拦住（不插入不可见制表符）。验证：typecheck 三端全绿、`npm test` 491/491、build 成功、`npm run e2e` 102/102（新增 1 项真实 Tab 键断言与 4 项纯函数断言）。
+
+## 119. 嵌套列表各级文字可编辑（Typora 式）
+
+- **问题**：#118 实现 Tab 缩进后，含子列表的父项因 `isInlineContent=false` 在编辑模式变只读——用户反馈"一级列表没法编辑"，要求 Typora 那样每一级都能编辑自己的文字。
+- **决定**：
+  1. 新增 `listItemChildStart`（li 内第一个 ul/ol 的起点）与 `runsFromElement(..., textOnly)`（跳过 ul/ol 子元素，只取自己的文字）；
+  2. `setBlockRuns` 对含子列表的 li 只替换「文字区间」（openEnd → 子列表 start），保留子列表源码；
+  3. `EditableBlock` 加 `renderAs` / `textOnly` props：嵌套父项渲染成 `<span contenteditable>`（tag 语义仍为 li，写回仍按 li 定位）；
+  4. `NodeView` 对含子列表的 li 特殊分派——外层 li 里放文字 EditableBlock(renderAs=span) + 递归渲染的子列表，各级父项文字都可编辑。
+- **原因**：Typora 的心智是「每一级列表项的文字独立可编辑」，之前把整个 li 当不可编辑块是错的；把文字与子列表在数据/渲染两层分离即可，不必改动 splitBlock/merge/toggleList 的通用语义。
+- **影响**：嵌套父项的 Enter/Tab/Backspace 等结构性按键仍被 isInlineContent 门禁挡住（unchanged），但文字输入 / 选区 / 样式正常；叶子项行为不变。注意：编辑父项文字跨度逻辑只对文字部分生效，不会吞掉子列表。验证：typecheck 三端全绿、`npm test` 496/496、build 成功、`npm run e2e` 103/103（新增纯函数 4 项 + 集成 1 项 + E2E 1 项）。

@@ -59,6 +59,14 @@ const hasBlockChild = computed(
     false
 )
 
+/** 含子列表的列表项：文字部分单独可编辑，子列表递归渲染（Typora 式嵌套，DECISIONS #119） */
+const LIST_TAGS = new Set(['ul', 'ol'])
+const hasNestedList = computed(
+  () =>
+    element.value?.tag === 'li' &&
+    element.value.children.some((child) => child.type === 'element' && LIST_TAGS.has(child.tag))
+)
+
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 
 /** 行内代码：段落里的 <code> 或显式写了 inline="1" 的 <code>（需求 5.4.1） */
@@ -148,6 +156,19 @@ const inlineStyle = computed<Record<string, string>>(() => {
     <ol v-else-if="tag === 'ol'">
       <NodeView v-for="(child, index) in element.children" :key="index" :node="child" />
     </ol>
+    <!-- 含子列表的列表项（Typora 式）：文字部分单独可编辑，子列表递归渲染（DECISIONS #119） -->
+    <li v-else-if="tag === 'li' && session.editing.value && hasNestedList">
+      <EditableBlock
+        :node="element!"
+        :tag="tag"
+        render-as="span"
+        text-only
+      /><template
+        v-for="(child, index) in element!.children"
+        :key="index"
+      ><NodeView
+        v-if="child.type === 'element' && LIST_TAGS.has(child.tag)" :node="child" /></template>
+    </li>
     <li v-else-if="tag === 'li'">
       <NodeView v-for="(child, index) in element.children" :key="index" :node="child" inline />
     </li>

@@ -1221,6 +1221,23 @@ const placeNav = (el, from) => {
     JSON.stringify(tabResult)
   )
 
+  // Typora 式：嵌套父项的文字仍可编辑（DECISIONS #119）
+  const nestedEdit = JSON.parse(await wsCdp.evaluate(`JSON.stringify((() => {
+    // 父项文字宿主：.doc-editable[data-tag=li] 且其直属父元素是 LI（即外层 li 里的 span）
+    const parents = [...document.querySelectorAll('.doc-editable[data-tag="li"]')].filter(
+      (n) => n.parentElement?.tagName === 'LI' && n.tagName === 'SPAN'
+    )
+    return {
+      parentCount: parents.length,
+      parentTextEditable: parents.some((n) => n.getAttribute('contenteditable') === 'true')
+    }
+  })())`))
+  check(
+    '嵌套父项文字可编辑（DECISIONS #119）',
+    nestedEdit.parentCount > 0 && nestedEdit.parentTextEditable,
+    JSON.stringify(nestedEdit)
+  )
+
   wsCdp.close()
   wsChild.kill()
   await sleep(800)

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDocument } from '@shared/doc/parser'
 import { parseTable, tableHeaderIssues } from '@shared/doc/table'
 import { parseDsl } from '@shared/doc/dsl'
-import type { DocElement } from '@shared/types'
+import type { DocElement, DocNode } from '@shared/types'
 import {
   applyInlineStyle,
   insertSkeleton,
@@ -14,6 +14,7 @@ import {
   isInlineContent,
   locateElement,
   runsFromElement,
+  listItemChildStart,
   runsToMarkup,
   setBlockAsCode,
   removeEmptyBlock,
@@ -756,10 +757,75 @@ describe('列表项 Tab 缩进（DECISIONS #118）', () => {
   it('首项 / 非列表项 / 不在列表里的 li 不缩进', () => {
     const first = '<ul>\n  <li>首</li>\n  <li>次</li>\n</ul>'
     const parsed = parseDocument(first)
-    const firstLi = parsed.nodes[0].children[1] as DocElement
+    const firstLi = (parsed.nodes[0] as DocElement).children[1] as DocElement
     expect(indentListItem(first, parsed, firstLi.start).changed).toBe(false)
 
     const para = '<p>文字</p>'
     expect(indentListItem(para, parseDocument(para), 0).changed).toBe(false)
+  })
+})
+
+describe('嵌套列表项只编辑文字（Typora 式，DECISIONS #119）', () => {
+  const NESTED = '<ul>\n  <li>父文字<ul>\n    <li>子文字</li>\n  </ul></li>\n</ul>'
+
+  function parentLiStart(): number {
+    const parsed = parseDocument(NESTED)
+    const list = parsed.nodes[0] as DocElement
+    return (list.children.find((n) => n.type === 'element' && n.tag === 'li') as DocElement).start
+  }
+
+  it('textOnly runs 只含父项自己的文字，不含子列表文字', () => {
+    const parsed = parseDocument(NESTED)
+    const li = (parsed.nodes[0] as DocElement).children.find((n) => n.type === 'element' && n.tag === 'li') as DocElement
+    const runs = runsFromElement(li, {}, true)
+    const text = runs.map((r) => r.text).join('')
+    expect(text).toBe('父文字')
+    expect(text).not.toContain('子文字')
+  })
+
+  it('listItemChildStart 指向子列表起点', () => {
+    const parsed = parseDocument(NESTED)
+    const li = (parsed.nodes[0] as DocElement).children.find((n) => n.type === 'element' && n.tag === 'li') as DocElement
+    const start = listItemChildStart(li)
+    expect(start).not.toBeNull()
+    expect(NESTED.slice(start!, start! + 3)).toBe('<ul')
+  })
+
+  it('改父项文字不破坏子列表源码', () => {
+    const parsed = parseDocument(NESTED)
+    const out = setBlockRuns(NESTED, parsed, parentLiStart(), [
+      { kind: 'text', text: '改过的父文字', style: {} }
+    ])
+    expect(out.changed).toBe(true)
+    expect(out.source).toContain('<li>改过的父文字<ul>')
+    expect(out.source).toContain('<li>子文字</li>')
+    expect(parseDocument(out.source).diagnostics).toHaveLength(0)
+  })
+
+  it('每级列表项都能单独被 setBlockRuns 改（多级嵌套）', () => {
+    const src = '<ul>\n  <li>A<ul>\n    <li>B<ul>\n      <li>C</li>\n    </ul></li>\n  </ul></li>\n</ul>'
+    const parsed = parseDocument(src)
+    const collect = (nodes: DocNode[]): DocElement[] => {
+      const out: DocElement[] = []
+      for (const n of nodes) {
+        if (n.type !== 'element') continue
+        if (n.tag === 'li') out.push(n)
+        out.push(...collect(n.children))
+      }
+      return out
+    }
+    const lis = collect(parsed.nodes)
+    expect(lis).toHaveLength(3)
+    let doc = src
+    for (const [idx, label] of ['A2', 'B2', 'C2'].entries()) {
+      const p = parseDocument(doc)
+      const again = collect(p.nodes)
+      const out = setBlockRuns(doc, p, again[idx].start, [{ kind: 'text', text: label, style: {} }])
+      doc = out.source
+    }
+    expect(doc).toContain('<li>A2<ul>')
+    expect(doc).toContain('<li>B2<ul>')
+    expect(doc).toContain('<li>C2</li>')
+    expect(parseDocument(doc).diagnostics).toHaveLength(0)
   })
 })

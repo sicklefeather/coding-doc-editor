@@ -9,6 +9,7 @@ import { nextTick } from 'vue'
 import DocumentView from '@renderer/components/DocumentView.vue'
 import { textOffsetOfPoint } from '@renderer/dom/caret'
 import { createDocSession, type DocSession, type EditorMode } from '@renderer/stores/doc'
+import { parseDocument } from '@shared/doc/parser'
 import type { FieldLinkResult } from '@shared/types'
 import { installFakeBridge, type FakeBridge } from './helpers/fakeBridge'
 
@@ -414,6 +415,33 @@ describe('编辑模式：可编辑块与工具栏', () => {
     firstLi.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
     await flushPromises()
     expect(session.state.source).toBe(doc)
+    wrapper.unmount()
+  })
+
+  it('嵌套列表各级文字都可编辑，改父项不破坏子列表（DECISIONS #119）', async () => {
+    const session = prepare()
+    const doc = '<ul>\n  <li>A<ul>\n    <li>B</li>\n  </ul></li>\n</ul>'
+    session.state.source = doc
+    session.state.savedSource = doc
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+
+    // 两级文字都是可编辑宿主（span renderAs），且各自 node-start 对应一个 li
+    const editableTexts = wrapper.findAll('.doc-editable')
+    expect(editableTexts.length).toBeGreaterThanOrEqual(2)
+    const texts = editableTexts.map((n) => n.text())
+    expect(texts.some((t) => t.includes('A'))).toBe(true)
+    expect(texts.some((t) => t.includes('B'))).toBe(true)
+
+    // 改外层文字（模拟输入）
+    const aBlock = editableTexts.find((n) => n.text().trim() === 'A')!
+    ;(aBlock.element as HTMLElement).textContent = 'A改'
+    aBlock.element.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+
+    expect(session.state.source).toContain('<li>A改<ul>')
+    expect(session.state.source).toContain('<li>B</li>')
+    expect(parseDocument(session.state.source).diagnostics).toHaveLength(0)
     wrapper.unmount()
   })
 
