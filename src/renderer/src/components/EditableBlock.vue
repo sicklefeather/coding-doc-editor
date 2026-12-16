@@ -306,15 +306,17 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Backspace') {
     const selection = window.getSelection()
     if (!selection?.isCollapsed) return
-    // 空行：Backspace 删掉这一行并把光标送回上一块末尾
+    // 空行：Backspace 处理。是否为空以源码 runs 为准——contenteditable 的空块
+    // 浏览器可能塞 <br>，用 DOM 的 children.length 判断会漏掉（DECISIONS #116）。
+    // 空列表项先退出列表变成空段落（像 Word/Notion），再按一次才删整行（DECISIONS #117）。
     const element = root.value
-    const plain = (element?.textContent ?? '')
-      .replace(EMPTY_WIDTH, '')
-      .replace(/\u00a0/g, ' ')
-      .trim()
-    if (element && plain === '' && element.children.length === 0) {
+    if (element && modelRuns.value.length === 0) {
       event.preventDefault()
-      const outcome = session.removeEmptyBlock(props.node.start)
+      const parentTag = props.tag === 'li'
+        ? (element.closest('ul, ol')?.tagName.toLowerCase() as 'ul' | 'ol' | undefined)
+        : undefined
+      const outcome = (parentTag ? session.toggleList(props.node.start, parentTag) : null)
+        ?? session.removeEmptyBlock(props.node.start)
       if (outcome?.changed) skipBlurWrite = true
       if (outcome?.changed && outcome.focusStart !== undefined) {
         session.requestCaret(outcome.focusStart, outcome.focusOffset ?? 0)

@@ -977,3 +977,16 @@
 - **决定**：`snippetFor('linkfield')` 从 `<linkfield name="MyProject.GameConfig.MaxHp" lang="c#" readwrite="rw" />` 改为 `<linkfield lang="c#" readwrite="rw" />`，name / path 都留空，由用户在悬浮信息卡里填。
 - **原因**：插入的应该是"空占位"，预填一个看似真实的符号名会误导。C# 靠全限定名 name 定位、JS 靠 path + name——两者都该从空开始。
 - **影响**：插入后符号找不到（提示"找不到符号"）属正常待填状态；填 name / path 走既有的 `updateLinkfieldAttrs` 写回属性、重新定位关联。新建文档模板里的 linkfield 示例（有 name，教学用正文明确说"改成你自己的"）保留不动。更新 2 项插入断言。验证：typecheck 三端全绿、`npm test` 484/484、build 成功、`npm run e2e` 100/100。
+
+## 116. 空块判定以源码 runs 为准
+
+- **决定**：`EditableBlock` 的 Backspace 空块判断从「DOM 的 `textContent` 为空且 `children.length===0`」改为「源码 runs 为空」（`modelRuns.value.length === 0`）。
+- **原因**：contenteditable 的空块浏览器可能塞入 `<br>`，DOM 判断会漏掉；源码才是权威。
+- **影响**：空 p / 空 li 的空块判定不再受浏览器 DOM 差异影响。此条是 #117 的前置修正。
+
+## 117. 空列表项 Backspace 先退出列表，再按才删行
+
+- **问题**：用户在段落末尾用工具栏转成无序列表、回车产生空列表项后，按 Backspace 期望能像 Word/Notion 那样"退出列表"继续输入空行，但当前要么没反应、要么直接删掉整行；只能靠工具栏的「无序列表」按钮消除列表格式。
+- **决定**：空列表项（li）按 Backspace → 调用 `toggleList(start, 父列表标签)` 退出列表，变成跟在列表后的空段落（光标落进去可继续输入）；再按一次 Backspace 才走 `removeEmptyBlock` 删掉该空段落。非列表空块行为不变。
+- **原因**：符合主流编辑器的退格语义，也与用户 workaround（工具栏消除列表）一致。
+- **影响**：列表项空行现在有两步退格（退出列表 → 删行），列表结构用既有 toggleList 拆分逻辑（多列表项时拆成前列表 + 段落 + 后列表）。空块判定见 #116。E2E 用真实键盘事件（CDP `Input.dispatchKeyEvent`）复现验证。验证：typecheck 三端全绿、`npm test` 485/485、build 成功、`npm run e2e` 101/101（新增 1 项真实按键断言）。

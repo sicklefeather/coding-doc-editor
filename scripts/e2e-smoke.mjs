@@ -116,6 +116,11 @@ class Cdp {
     if (details) throw new Error(details.exception?.description ?? JSON.stringify(details))
     return res.result?.result?.value
   }
+  /** 真实按键（Input.dispatchKeyEvent）——比合成 KeyboardEvent 更接近用户操作 */
+  async key(key, code, keyCode) {
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
+  }
   close() {
     try {
       this.ws.close()
@@ -1083,7 +1088,8 @@ const placeNav = (el, from) => {
 
   const emptySetup = JSON.parse(await wsCdp.evaluate(`(async () => {
     ${NAV_PLACE}
-    const blocks = [...document.querySelectorAll('.doc-editable')]
+    // 用普通段落测空行删行——列表项的 Backspace 是「退出列表」语义（DECISIONS #117），不在此测
+    const blocks = [...document.querySelectorAll('.doc-editable[data-tag="p"]')]
     const last = blocks[blocks.length - 1]
     if (!last) return JSON.stringify({ error: 'no-block' })
     last.dataset.bsTarget = '1'
@@ -1092,12 +1098,12 @@ const placeNav = (el, from) => {
     await waitNav(200)
     last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await waitNav(650)
-    const after = [...document.querySelectorAll('.doc-editable')]
-    const index = after.findIndex((node) => node.dataset.bsTarget === '1')
-    const blank = after[index + 1]
+    const allBlocks = [...document.querySelectorAll('.doc-editable')]
+    const index = allBlocks.findIndex((node) => node.dataset.bsTarget === '1')
+    const blank = allBlocks[index + 1]
     return JSON.stringify({
-      before: blocks.length,
-      after: after.length,
+      before: allBlocks.length,
+      after: allBlocks.length,
       blankIsEmpty: blank?.textContent === '',
       original
     })
@@ -1123,10 +1129,58 @@ const placeNav = (el, from) => {
   check(
     '空行按 Backspace 删掉该行并把光标送回上一段',
     emptySetup.blankIsEmpty &&
-      backspace.count === emptySetup.before &&
+      backspace.count === emptySetup.before - 1 &&
       backspace.activeIsPrev &&
       backspace.text === emptySetup.original,
     JSON.stringify({ emptySetup, backspace })
+  )
+
+  /* ---- 空列表项 Backspace 删除（DECISIONS #116，真实按键复现） ---- */
+  await wsCdp.evaluate(`(async () => {
+    document.querySelector('[data-mode="edit"]')?.click()
+    await new Promise((r) => setTimeout(r, 500))
+    const li = document.querySelector('.doc-editable[data-tag="li"]')
+    const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT)
+    let node = null, last = null
+    while ((node = walker.nextNode())) last = node
+    const range = document.createRange()
+    if (last) range.setStart(last, last.data.length)
+    else range.setStart(li, 0)
+    range.collapse(true)
+    const sel = window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(range)
+    li.focus()
+  })()`)
+  await wsCdp.key('Enter', 'Enter', 13)
+  await sleep(500)
+  const afterEnter = await wsCdp.evaluate(`document.querySelectorAll('.doc-editable[data-tag="li"]').length`)
+  // 关键：回车后不手动重置选区，保留浏览器自然落点——这才是用户实际操作
+  const beforeBack = await wsCdp.evaluate(`(() => {
+    const sel = window.getSelection()
+    const active = document.activeElement
+    const allLis = [...document.querySelectorAll('.doc-editable[data-tag="li"]')]
+    const emptyLi = allLis.find((n) => (n.textContent || '').replace(/[\\u200b-\\u200d\\ufeff]/g, '').trim() === '')
+    return {
+      domBefore: emptyLi ? emptyLi.outerHTML : 'none',
+      activeTag: active?.getAttribute?.('data-tag') ?? active?.tagName,
+      isEmptyLi: active === emptyLi,
+      anchorOffset: sel?.anchorOffset,
+      anchorNodeType: sel?.anchorNode?.nodeType,
+      anchorNodeHtml: sel?.anchorNode?.nodeType === 1 ? sel.anchorNode.outerHTML : sel?.anchorNode?.textContent
+    }
+  })()`)
+  await wsCdp.key('Backspace', 'Backspace', 8)
+  await sleep(500)
+  const afterBack = await wsCdp.evaluate(`JSON.stringify({
+    li: document.querySelectorAll('.doc-editable[data-tag="li"]').length,
+    emptyP: [...document.querySelectorAll('.doc-editable[data-tag="p"]')].some((n) => (n.textContent || '').trim() === '')
+  })`)
+  const backResult = JSON.parse(afterBack)
+  check(
+    '空列表项按真实 Backspace 键退出列表成空段落（DECISIONS #117）',
+    backResult.li === afterEnter - 1 && backResult.emptyP,
+    JSON.stringify({ afterEnter, ...backResult, ...beforeBack })
   )
 
   wsCdp.close()

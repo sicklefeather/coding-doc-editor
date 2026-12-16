@@ -337,6 +337,53 @@ describe('编辑模式：可编辑块与工具栏', () => {
     expect(session.state.source).toBe('<p>ABC<linkfield name="A.B" lang="c#" /></p>')
   })
 
+  it('空列表项按 Backspace 先退出列表成空段落，再按一次删掉该行（DECISIONS #117）', async () => {
+    const session = prepare()
+    const doc = '<ul>\n  <li>abcde</li>\n  <li></li>\n</ul>'
+    session.state.source = doc
+    session.state.savedSource = doc
+    const wrapper = mount(DocumentView, { props: { session } })
+    await nextTick()
+
+    const blocks = wrapper.findAll('.doc-editable[data-tag="li"]')
+    expect(blocks).toHaveLength(2)
+    const emptyLi = blocks[1].element as HTMLElement
+    // 模拟真实 contenteditable：空块里被浏览器塞入 <br>，光标停在它后面
+    emptyLi.appendChild(document.createElement('br'))
+    const range = document.createRange()
+    range.setStart(emptyLi, emptyLi.childNodes.length)
+    range.collapse(true)
+    const stub = {
+      rangeCount: 1,
+      getRangeAt: () => range,
+      isCollapsed: true,
+      removeAllRanges: () => undefined,
+      addRange: () => undefined
+    }
+    window.getSelection = (() => stub) as unknown as typeof window.getSelection
+
+    emptyLi.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    await flushPromises()
+
+    // 第一次：空 li 退出列表，变成跟在列表后的空段落（光标落进去可继续输入）
+    expect(session.state.source).toBe('<ul>\n<li>abcde</li>\n</ul>\n<p></p>')
+    // 第二次：空段落再按 Backspace 才真正删掉这一行
+    const emptyP = wrapper.find('.doc-editable[data-tag="p"]')
+    expect(emptyP.exists()).toBe(true)
+    await flushPromises()
+    const pStub = { ...stub, getRangeAt: () => {
+      const r = document.createRange()
+      r.setStart(emptyP.element, 0)
+      r.collapse(true)
+      return r
+    } }
+    window.getSelection = (() => pStub) as unknown as typeof window.getSelection
+    emptyP.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(session.state.source).toBe('<ul>\n<li>abcde</li>\n</ul>')
+    wrapper.unmount()
+  })
+
   it('点击行首胶囊左半区 → 光标落到胶囊左侧（DECISIONS #90）', async () => {
     const session = prepare()
     const doc = '<p><linkfield name="A.B" lang="c#" />DEF</p>'
