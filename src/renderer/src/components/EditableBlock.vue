@@ -330,13 +330,11 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Backspace') {
     const selection = window.getSelection()
     if (!selection?.isCollapsed) return
-    // 空行：Backspace 处理。是否为空以源码 runs 为准——contenteditable 的空块
-    // 浏览器可能塞 <br>，用 DOM 的 children.length 判断会漏掉（DECISIONS #116）。
-    // 空列表项先退出列表变成空段落（像 Word/Notion），再按一次才删整行（DECISIONS #117）。
+    // 空块以源码 runs 为准（浏览器可能往 contenteditable 塞 <br>，DECISIONS #116）
     const element = root.value
     if (element && modelRuns.value.length === 0) {
       event.preventDefault()
-      // 空列表项先退出列表（Enter / Backspace 共用），再按一次才删整行（DECISIONS #117/#120）
+      // 空列表项先退出列表，再按一次才删整行（Enter / Backspace 共用，#117/#120）
       if (exitEmptyListItem()) return
       const outcome = session.removeEmptyBlock(props.node.start)
       if (outcome?.changed) skipBlurWrite = true

@@ -2299,7 +2299,7 @@ html[data-theme='dark'] .app-shell {
   border: 1px solid var(--cd-border-strong);
   border-radius: 6px;
   background: var(--cd-panel);
-  box-shadow: 0 10px 24px rgba(16, 24, 40, 0.18);
+  box-shadow: var(--cd-shadow);
   color: var(--cd-text);
 }
 
@@ -2490,7 +2490,7 @@ html[data-theme='dark'] .app-shell {
   border: 1px solid var(--cd-border-strong);
   border-radius: 6px;
   background: var(--cd-panel);
-  box-shadow: 0 10px 24px rgba(16, 24, 40, 0.18);
+  box-shadow: var(--cd-shadow);
   color: var(--cd-text);
   font-size: 12px;
 }

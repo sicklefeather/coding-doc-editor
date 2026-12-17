@@ -3,7 +3,7 @@
 独立桌面编辑器：打开 `.codingdoc` 纯文本文件，提供「源代码模式 / 编辑模式 / 阅读模式」三视图，
 把自定义标签渲染成可编辑控件，用户改完保存后，把改动**精确同步回真实 JS / C# 源文件**。
 
-- 当前版本：**v0.1.2**（`0.1.x` 只做小修小补、功能不变；较大变动从 `0.2.x` 起）
+- 当前版本：**v0.1.3**（`0.1.x` 只做小修小补、功能不变；较大变动从 `0.2.x` 起）
 - 主题：工具栏「主题」下拉切浅色 / 深色，整个界面（含源码编辑器）跟随切换；无自定义主题（见 DECISIONS #121）
 - 仓库地址：GitHub [sicklefeather/coding-doc-editor](https://github.com/sicklefeather/coding-doc-editor) ｜ Gitee [x_aop_ng/coding-doc-editor](https://gitee.com/x_aop_ng/coding-doc-editor)
 - 需求（做什么）：[需求文档](./docs/需求文档/需求文档.md)
@@ -22,7 +22,7 @@ cd coding-doc-editor
 npm install
 
 npm run dev      # 开发模式：开窗口（Vite HMR + Electron）
-npm run build    # 类型检查 + 构建 + 打包 → release/CodingDoc-0.1.2-setup.exe
+npm run build    # 类型检查 + 构建 + 打包 → release/CodingDoc-0.1.3-setup.exe
 npm test         # 单元测试 / 集成测试（引擎 + IPC 服务 + 目录扫描 + 布局状态机 + 大纲 + 编辑引擎 + 渲染）
 npm run e2e      # 端到端冒烟：真实 Electron，跑「新建→落盘→打开→探测」「改值→写回」「两个文档→分屏→重启恢复」「编辑模式加粗→保存→阅读只读」
 ```
