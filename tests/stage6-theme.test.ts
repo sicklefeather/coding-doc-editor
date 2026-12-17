@@ -33,12 +33,14 @@ describe('主题变量解析与优先级（需求 5.3.2）', () => {
     expect(() => resolveThemeColor('$nope', DEFAULT_THEME)).not.toThrow()
   })
 
-  it('浅色 / 深色是两套不同调色板；自定义覆盖合法色', () => {
+  it('浅色 / 深色是两套不同调色板；旧自定义配置回退浅色（DECISIONS #121）', () => {
     expect(DARK_THEME.danger).not.toBe(LIGHT_THEME.danger)
-    const custom = normalizeTheme({ mode: 'custom', custom: { danger: '#123456' } })
-    expect(custom.custom.danger).toBe('#123456')
-    expect(custom.custom.ok).toBe(LIGHT_THEME.ok)
-    expect(resolveThemeColor('$danger', custom)?.color).toBe('#123456')
+    // 自定义主题已移除：旧配置 mode=custom 归一为浅色
+    expect(normalizeTheme({ mode: 'custom' }).mode).toBe('light')
+    expect(normalizeTheme({ mode: 'nonsense' }).mode).toBe('light')
+    expect(normalizeTheme({ mode: 'dark' }).mode).toBe('dark')
+    expect(resolveThemeColor('$danger', normalizeTheme({ mode: 'custom' }))?.color).toBe(LIGHT_THEME.danger)
+    expect(resolveThemeColor('$danger', normalizeTheme({ mode: 'dark' }))?.color).toBe(DARK_THEME.danger)
   })
 
   it('styleToCss 共用映射：color / bg 都可解析变量并标出警告', () => {

@@ -13,11 +13,10 @@ import SettingsWindow from './components/SettingsWindow.vue'
 import { settingsWindowOpen } from './stores/settingsWindow'
 import { useTheme } from './stores/theme'
 import { markdownToTags } from '@shared/doc/markdown'
-import { THEME_VARIABLES, type ThemeMode, type ThemePalette } from '@shared/theme'
+import type { ThemeMode } from '@shared/theme'
 
 const ws = useWorkspace()
 const theme = useTheme()
-const themePalette = theme.palette
 
 const activeDoc = ws.activeDoc
 const mode = computed(() => activeDoc.value?.state.mode ?? 'read')
@@ -126,10 +125,6 @@ function setMode(next: EditorMode) {
 async function onThemeMode(event: Event): Promise<void> {
   await theme.setMode((event.target as HTMLSelectElement).value as ThemeMode)
 }
-
-async function onThemeVariable(name: keyof ThemePalette, event: Event): Promise<void> {
-  await theme.setVariable(name, (event.target as HTMLInputElement).value)
-}
 </script>
 
 <template>
@@ -153,21 +148,8 @@ async function onThemeVariable(name: keyof ThemePalette, event: Event): Promise<
         <select data-action="theme-mode" :value="theme.state.mode" @change="onThemeMode">
           <option value="light">浅色</option>
           <option value="dark">深色</option>
-          <option value="custom">自定义</option>
         </select>
       </label>
-      <details v-if="theme.state.mode === 'custom'" class="theme-custom">
-        <summary>配色</summary>
-        <label v-for="name in THEME_VARIABLES" :key="name">
-          ${{ name }}
-          <input
-            type="color"
-            :data-theme-variable="name"
-            :value="themePalette[name]"
-            @change="onThemeVariable(name, $event)"
-          />
-        </label>
-      </details>
 
       <div v-if="activeDoc" class="segmented">
         <button

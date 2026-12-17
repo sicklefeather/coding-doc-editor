@@ -6,6 +6,9 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as monaco from 'monaco-editor'
 import { ensureDslLanguage, monacoLanguage } from '@renderer/monaco'
+import { useTheme } from '@renderer/stores/theme'
+
+const theme = useTheme()
 
 const props = withDefaults(
   defineProps<{
@@ -47,7 +50,7 @@ onMounted(() => {
     value: props.modelValue,
     language: monacoLanguage(props.language),
     readOnly: props.readOnly,
-    theme: 'vs',
+    theme: theme.state.mode === 'dark' ? 'vs-dark' : 'vs',
     automaticLayout: true,
     minimap: { enabled: false },
     lineNumbers: 'on',
@@ -131,6 +134,12 @@ watch(
 )
 
 watch(() => props.markers, applyMarkers, { deep: true })
+
+// 主题切换：Monaco 有自己的主题系统，跟随应用浅 / 深（DECISIONS #121）
+watch(
+  () => theme.state.mode,
+  (mode) => monaco.editor.setTheme(mode === 'dark' ? 'vs-dark' : 'vs')
+)
 
 watch(
   () => props.readOnly,

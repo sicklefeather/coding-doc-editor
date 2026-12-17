@@ -1015,3 +1015,13 @@
 - **决定**：抽出 `exitEmptyListItem()` 供 Enter / Backspace 共用——空列表项（源码 runs 为空的 li）按 Enter 不再走 `splitBlock`，而是退出列表变成空段落，与 Backspace 首次退格效果一致。非空列表项按 Enter 仍正常拆出新项。
 - **原因**：空列表项继续拆行没有意义，用户期望的是退一步去掉列表格式。与 #117 的 Backspace 语义对齐。
 - **影响**：仅空 li 的 Enter 行为变化；非空 li / 非列表块 Enter 不变。新增 2 项 UI 单测（空 li 退出列表、非空 li 仍拆分）。验证：typecheck 三端全绿、`npm test` 498/498、build 成功、`npm run e2e` 103/103。
+
+## 121. 应用界面深色主题 + 移除自定义主题
+
+- **问题**：此前主题只切换文档里 `$变量` 的语义色，应用界面（工具栏 / 侧边栏 / 编辑器等）始终是浅色；用户要求深色主题 + 主题切换，并移除自定义主题。
+- **决定**：
+  1. styles.css 新增 `:root[data-theme='dark']` 覆盖全部 `--cd-*` 变量（bg/panel/surface/border/text/accent/danger/warn/ok 等），并把 57+ 处硬编码浅色背景改为语义变量（`--cd-panel`/`--cd-surface-2`/`--cd-surface-3`）；深色下 `color-scheme: dark`。
+  2. MonacoEditor 跟随主题：create 时按 mode 用 `vs`/`vs-dark`，watch mode 调 `monaco.editor.setTheme`。
+  3. 移除自定义主题：`ThemeMode` 只剩 `light|dark`，`ThemeConfig` 去掉 custom 字段，`normalizeTheme` 把旧配置 `mode=custom` 与非法值归一为 light；删除 `setVariable`、App.vue 的自定义选项与配色面板、无用 `.theme-custom` CSS；EditableBlock 的主题 watch 只监听 mode。
+- **原因**：自定义主题与"界面深色"诉求正交且增加维护面；保留两套语义色（文档 `$变量` 与界面 `--cd-*`）随 light/dark 同步切换即可。
+- **影响**：主题切换同时改变文档语义色与整个应用界面（含 Monaco）；旧配置里选过 custom 的用户下次启动回退浅色。预设色板按钮等需显示真实颜色的硬编码保留。验证：typecheck 三端全绿、`npm test` 498/498、build 成功、`npm run e2e` 105/105（新增界面深浅与选项断言）。

@@ -1,6 +1,9 @@
 :root {
   --cd-bg: #f7f8fa;
   --cd-panel: #ffffff;
+  --cd-surface: #ffffff;
+  --cd-surface-2: #f7f8fa;
+  --cd-surface-3: #eef0f4;
   --cd-border: #e4e6eb;
   --cd-border-strong: #d3d7de;
   --cd-text: #1f2329;
@@ -16,6 +19,30 @@
   --cd-ok-soft: #e9f7ee;
   --cd-mono: 'Cascadia Mono', 'Consolas', 'JetBrains Mono', 'Courier New', monospace;
   --cd-radius: 8px;
+  --cd-shadow: 0 10px 24px rgba(16, 24, 40, 0.18);
+}
+
+/* 深色主题（DECISIONS #121）：整个应用界面换深色，theme store 设 html[data-theme=dark] */
+:root[data-theme='dark'] {
+  --cd-bg: #1e1f22;
+  --cd-panel: #26282d;
+  --cd-surface: #2b2d33;
+  --cd-surface-2: #24262b;
+  --cd-surface-3: #30333a;
+  --cd-border: #3a3d45;
+  --cd-border-strong: #4a4e58;
+  --cd-text: #e6e8eb;
+  --cd-text-soft: #b9bec9;
+  --cd-text-muted: #8b93a1;
+  --cd-accent: #8ab4ff;
+  --cd-accent-soft: #2a3a55;
+  --cd-danger: #ff807b;
+  --cd-danger-soft: #4a2a2a;
+  --cd-warn: #e3b341;
+  --cd-warn-soft: #4a3c1f;
+  --cd-ok: #56d38a;
+  --cd-ok-soft: #23402f;
+  --cd-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -74,7 +101,7 @@ button {
   padding: 0 12px;
   border-radius: 6px;
   border: 1px solid var(--cd-border-strong);
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text);
   cursor: pointer;
   white-space: nowrap;
@@ -97,7 +124,8 @@ button {
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: #245bd0;
+  background: var(--cd-accent);
+  filter: brightness(0.92);
   color: #fff;
 }
 
@@ -108,7 +136,7 @@ button {
 .segmented {
   display: inline-flex;
   padding: 2px;
-  background: #f1f2f5;
+  background: var(--cd-surface-3);
   border-radius: 7px;
 }
 
@@ -123,7 +151,7 @@ button {
 }
 
 .segmented button.active {
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
   font-weight: 600;
@@ -137,7 +165,7 @@ button {
   height: 30px;
   padding: 0 10px;
   border-radius: 6px;
-  background: #f5f6f8;
+  background: var(--cd-surface-2);
   border: 1px solid var(--cd-border);
   color: var(--cd-text-soft);
   font-size: 12px;
@@ -154,7 +182,7 @@ button {
 
 .root-chip.fallback {
   background: var(--cd-warn-soft);
-  border-color: #f0dcb4;
+  border-color: var(--cd-warn);
   color: var(--cd-warn);
 }
 
@@ -176,7 +204,7 @@ button {
   max-width: 900px;
   margin: 0 auto;
   padding: 28px 40px 72px;
-  background: #fff;
+  background: var(--cd-panel);
   border: 1px solid var(--cd-border);
   border-radius: 10px;
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
@@ -301,7 +329,7 @@ button {
 .doc-paper code {
   font-family: var(--cd-mono);
   font-size: 12.5px;
-  background: #f4f5f7;
+  background: var(--cd-surface-2);
   padding: 1px 5px;
   border-radius: 4px;
 }
@@ -309,7 +337,7 @@ button {
 .code-block {
   margin: 12px 0;
   padding: 12px 14px;
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
   border: 1px solid var(--cd-border);
   border-radius: var(--cd-radius);
   overflow: auto;
@@ -330,13 +358,13 @@ button {
   margin: 14px 0;
   border: 1px solid var(--cd-border);
   border-radius: var(--cd-radius);
-  background: #fff;
+  background: var(--cd-panel);
   overflow: hidden;
 }
 
 .link-block.error {
-  border-color: #f3c3bf;
-  background: #fffbfb;
+  border-color: var(--cd-danger);
+  background: var(--cd-surface-2);
 }
 
 .link-block-head {
@@ -344,7 +372,7 @@ button {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #fafbfc;
+  background: var(--cd-surface-2);
   border-bottom: 1px solid var(--cd-border);
   font-size: 12px;
   color: var(--cd-text-soft);
@@ -379,7 +407,7 @@ button {
 }
 
 .badge.ro {
-  background: #f1f2f5;
+  background: var(--cd-surface-3);
   color: var(--cd-text-muted);
 }
 
@@ -424,7 +452,7 @@ button {
   font-family: var(--cd-mono);
   font-size: 13px;
   color: var(--cd-text);
-  background: #fff;
+  background: var(--cd-panel);
 }
 
 .field-input:focus {
@@ -442,7 +470,7 @@ button {
   font-family: var(--cd-mono);
   font-size: 13px;
   padding: 4px 8px;
-  background: #f4f5f7;
+  background: var(--cd-surface-2);
   border-radius: 5px;
 }
 
@@ -486,7 +514,7 @@ button {
   padding: 10px 12px;
   border: 1px dashed var(--cd-border-strong);
   border-radius: var(--cd-radius);
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
   color: var(--cd-text-muted);
   font-size: 12.5px;
   line-height: 1.7;
@@ -501,7 +529,7 @@ button {
 
 .problems {
   border-top: 1px solid #f3c3bf;
-  background: #fffbfb;
+  background: var(--cd-surface-2);
   max-height: 168px;
   overflow: auto;
   padding: 8px 14px 10px;
@@ -526,7 +554,7 @@ button {
 /* ------------------------------- 项目根弹窗 ------------------------------- */
 
 .dialog-body {
-  background: #fff;
+  background: var(--cd-panel);
   margin: 0;
   height: 100%;
 }
@@ -626,7 +654,7 @@ button {
 .activity-bar {
   flex: 0 0 auto;
   width: 52px;
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
   border-right: 1px solid var(--cd-border);
   display: flex;
   flex-direction: column;
@@ -649,7 +677,7 @@ button {
 }
 
 .activity-btn:hover {
-  background: #f1f3f6;
+  background: var(--cd-surface-3);
   color: var(--cd-text-soft);
 }
 
@@ -688,7 +716,7 @@ button {
   max-height: min(680px, calc(100vh - 64px));
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--cd-panel);
   border: 1px solid var(--cd-border-strong);
   border-radius: 10px;
   box-shadow: 0 24px 64px rgba(16, 24, 40, 0.3);
@@ -758,7 +786,7 @@ button {
   flex: 0 0 auto;
   min-width: 180px;
   max-width: 520px;
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
   border-right: 1px solid var(--cd-border);
   display: flex;
   position: relative;
@@ -805,7 +833,7 @@ button {
 }
 
 .icon-btn:hover {
-  background: #eef0f4;
+  background: var(--cd-surface-3);
   color: var(--cd-text);
 }
 
@@ -867,7 +895,7 @@ button {
 }
 
 .tree-row:hover {
-  background: #eef0f4;
+  background: var(--cd-surface-3);
 }
 
 .tree-row.is-project-root {
@@ -981,7 +1009,7 @@ button {
 }
 
 .outline-row:hover {
-  background: #eef0f4;
+  background: var(--cd-surface-3);
 }
 
 .outline-row.active {
@@ -1021,7 +1049,7 @@ button {
   flex-direction: column;
   border-right: 1px solid var(--cd-border);
   position: relative;
-  background: #fff;
+  background: var(--cd-panel);
 }
 
 .editor-area.dir-row .editor-group:last-child {
@@ -1042,7 +1070,7 @@ button {
   height: 34px;
   display: flex;
   align-items: stretch;
-  background: #f7f8fa;
+  background: var(--cd-surface-2);
   border-bottom: 1px solid var(--cd-border);
   overflow-x: auto;
   overflow-y: hidden;
@@ -1064,11 +1092,11 @@ button {
 }
 
 .tab:hover {
-  background: #eef0f4;
+  background: var(--cd-surface-3);
 }
 
 .tab.active {
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text);
 }
 
@@ -1127,7 +1155,7 @@ button {
 }
 
 .tab-close:hover {
-  background: #e3e6ec;
+  background: var(--cd-surface-3);
   color: var(--cd-text);
 }
 
@@ -1227,7 +1255,7 @@ button {
   gap: 8px;
   padding: 0 12px;
   border-bottom: 1px solid var(--cd-border);
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
   font-size: 12px;
   overflow: hidden;
 }
@@ -1286,7 +1314,7 @@ button {
 .doc-paper p code.inline-code {
   font-family: var(--cd-mono);
   font-size: 12.5px;
-  background: #f4f5f7;
+  background: var(--cd-surface-2);
   padding: 1px 5px;
   border-radius: 4px;
   white-space: normal;
@@ -1314,7 +1342,7 @@ button {
   align-items: center;
   gap: 4px 6px;
   padding: 5px 10px;
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
   border-bottom: 1px solid var(--cd-border);
   font-size: 12px;
 }
@@ -1350,7 +1378,7 @@ button {
 }
 
 .tb-btn:hover:not(:disabled) {
-  background: #eef0f4;
+  background: var(--cd-surface-3);
   color: var(--cd-text);
 }
 
@@ -1377,7 +1405,7 @@ button {
 
 .tb-btn.tb-save {
   border-color: var(--cd-border-strong);
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text);
 }
 
@@ -1385,7 +1413,7 @@ button {
   height: 24px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text-soft);
   font-size: 11.5px;
   padding: 0 4px;
@@ -1416,7 +1444,7 @@ button {
 }
 
 .tb-color:hover {
-  background: #eef0f4;
+  background: var(--cd-surface-3);
 }
 
 .tb-color-mark {
@@ -1426,8 +1454,8 @@ button {
 }
 
 .tb-color-mark.tb-bg-mark {
-  border-bottom-color: #f2c94c;
-  background: #fff3bf;
+  border-bottom-color: var(--cd-warn);
+  background: var(--cd-warn-soft);
 }
 
 /* 颜色预设面板：点工具栏色块弹出，选中预设即一次提交（一次撤销） */
@@ -1506,7 +1534,7 @@ button {
 .doc-paper .doc-editable code.inline-code {
   font-family: var(--cd-mono);
   font-size: 12.5px;
-  background: #f4f5f7;
+  background: var(--cd-surface-2);
   padding: 1px 5px;
   border-radius: 4px;
 }
@@ -1536,9 +1564,9 @@ button {
   padding: 0 6px;
   min-height: 20px;
   border-radius: 5px;
-  border: 1px solid #c7dbfb;
-  background: #e8f0fe;
-  color: #1b4bb8;
+  border: 1px solid var(--cd-accent);
+  background: var(--cd-accent-soft);
+  color: var(--cd-accent);
   font-family: var(--cd-mono);
   font-size: 12px;
   line-height: 18px;
@@ -1547,8 +1575,8 @@ button {
 }
 
 .link-chip.ro {
-  background: #f2f4f9;
-  border-color: #dde3ec;
+  background: var(--cd-surface-3);
+  border-color: var(--cd-border);
   color: var(--cd-text-soft);
 }
 
@@ -1557,8 +1585,8 @@ button {
 }
 
 .link-chip.error {
-  background: #fdecec;
-  border-color: #f5c6c2;
+  background: var(--cd-danger-soft);
+  border-color: var(--cd-danger);
   color: var(--cd-danger);
 }
 
@@ -1597,7 +1625,7 @@ button {
   z-index: 90;
   width: 328px;
   padding: 10px 12px 8px;
-  background: #fff;
+  background: var(--cd-panel);
   border: 1px solid var(--cd-border-strong);
   border-radius: 8px;
   box-shadow: 0 10px 28px rgba(16, 24, 40, 0.16);
@@ -1646,7 +1674,7 @@ button {
 }
 
 .card-rw.ro {
-  background: #f1f3f6;
+  background: var(--cd-surface-3);
   color: var(--cd-text-muted);
 }
 
@@ -1710,7 +1738,7 @@ button {
   padding: 0 5px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   font-size: 11.5px;
   color: var(--cd-text);
 }
@@ -1739,9 +1767,9 @@ button {
 .doc-paper code[inline='1'] {
   font-family: var(--cd-mono);
   font-size: 12.5px;
-  background: #eef1f6;
-  border: 1px solid #e2e6ee;
-  color: #2b4a7d;
+  background: var(--cd-surface-3);
+  border: 1px solid var(--cd-border);
+  color: var(--cd-accent);
   padding: 0 4px;
   border-radius: 4px;
   white-space: normal;
@@ -1772,8 +1800,8 @@ button {
 /* ---------- 关联类 / 结构体 / 枚举 + 符号表未就绪 ---------- */
 
 .link-chip.scanning {
-  background: #f4f6fa;
-  border-color: #dfe4ec;
+  background: var(--cd-surface-3);
+  border-color: var(--cd-border);
   color: var(--cd-text-muted);
   font-style: italic;
 }
@@ -1789,7 +1817,7 @@ button {
   padding: 10px 12px;
   border: 1px dashed var(--cd-border-strong);
   border-radius: 6px;
-  background: #fbfbfc;
+  background: var(--cd-surface-2);
 }
 
 .code-pending-name {
@@ -1818,14 +1846,14 @@ button {
   padding: 0 6px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   font-family: var(--cd-mono);
   font-size: 11.5px;
   color: var(--cd-text);
 }
 
 .linkfile-path::placeholder {
-  color: #b6bdc9;
+  color: var(--cd-text-soft);
 }
 
 .linkfile-path:focus {
@@ -1840,7 +1868,7 @@ button {
   padding: 0 4px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   font-size: 11.5px;
   color: var(--cd-text-soft);
 }
@@ -1858,7 +1886,7 @@ button {
   border: 1px solid var(--cd-border);
   border-radius: 6px;
   overflow: hidden;
-  background: #fff;
+  background: var(--cd-panel);
 }
 
 /* 数据表全屏：脱离文档流铺满内容区，Esc 或再次点击退出 */
@@ -1899,7 +1927,7 @@ button {
   padding: 0 8px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   font-size: 11.5px;
   color: var(--cd-text);
   cursor: pointer;
@@ -1916,11 +1944,11 @@ button {
   display: block;
   width: calc(100% - 16px);
   margin: 0 8px 8px;
-  background: #f5f7fa;
+  background: var(--cd-surface-2);
 }
 
 .dsl-block.error {
-  border-color: #e8b4b0;
+  border-color: var(--cd-danger);
 }
 
 .dsl-head,
@@ -1929,7 +1957,7 @@ button {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: #f5f7fa;
+  background: var(--cd-surface-2);
   border-bottom: 1px solid var(--cd-border);
   font-size: 12px;
 }
@@ -1964,7 +1992,7 @@ button {
   padding: 0 7px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   font-size: 11.5px;
   color: var(--cd-text);
   cursor: pointer;
@@ -1979,9 +2007,9 @@ button {
 
 .dsl-convert {
   padding: 6px 10px;
-  background: #fff8e6;
+  background: var(--cd-warn-soft);
   border-bottom: 1px solid #f0dfae;
-  color: #8a6410;
+  color: var(--cd-warn);
   font-size: 11.5px;
 }
 
@@ -2020,8 +2048,8 @@ button {
   align-items: center;
   gap: 12px;
   padding: 6px 10px;
-  background: #fff8e6;
-  color: #8a6410;
+  background: var(--cd-warn-soft);
+  color: var(--cd-warn);
   font-size: 11.5px;
 }
 .data-issues .fill-fields {
@@ -2056,7 +2084,7 @@ button {
 }
 
 .data-table th {
-  background: #f8f9fb;
+  background: var(--cd-surface-2);
   font-weight: 600;
 }
 
@@ -2086,7 +2114,7 @@ button {
 .data-table input:focus,
 .data-table select:focus {
   border-color: var(--cd-border-strong);
-  background: #fff;
+  background: var(--cd-panel);
   outline: none;
 }
 
@@ -2130,11 +2158,11 @@ button {
   border: 1px solid var(--cd-border);
   border-radius: 6px;
   overflow: hidden;
-  background: #fff;
+  background: var(--cd-panel);
 }
 
 .script-block.error {
-  border-color: #e8b4b0;
+  border-color: var(--cd-danger);
 }
 
 .script-head {
@@ -2142,7 +2170,7 @@ button {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: #f5f7fa;
+  background: var(--cd-surface-2);
   border-bottom: 1px solid var(--cd-border);
 }
 
@@ -2168,7 +2196,7 @@ button {
   padding: 0 7px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text);
   cursor: pointer;
 }
@@ -2180,7 +2208,7 @@ button {
 
 .data-issues.stale {
   color: var(--cd-danger);
-  background: #fff0ee;
+  background: var(--cd-danger-soft);
 }
 
 .script-error {
@@ -2207,38 +2235,9 @@ button {
   height: 24px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 4px;
-  background: #fff;
+  background: var(--cd-panel);
   color: var(--cd-text);
   font-size: 11.5px;
-}
-
-.theme-custom {
-  position: relative;
-  font-size: 11.5px;
-}
-
-.theme-custom summary {
-  cursor: pointer;
-  color: var(--cd-accent);
-}
-
-.theme-custom[open] {
-  position: absolute;
-  top: 38px;
-  left: 0;
-  z-index: 80;
-  padding: 8px;
-  border: 1px solid var(--cd-border-strong);
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(16, 24, 40, 0.15);
-}
-
-.theme-custom label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 0;
 }
 
 html[data-theme='dark'] .app-shell {
@@ -2299,7 +2298,7 @@ html[data-theme='dark'] .app-shell {
   padding: 4px 0;
   border: 1px solid var(--cd-border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--cd-panel);
   box-shadow: 0 10px 24px rgba(16, 24, 40, 0.18);
   color: var(--cd-text);
 }
@@ -2449,7 +2448,7 @@ html[data-theme='dark'] .app-shell {
   border: 1px solid var(--cd-border);
   border-bottom: none;
   border-radius: 6px 6px 0 0;
-  background: #f7f9fc;
+  background: var(--cd-surface-2);
   font-size: 11.5px;
 }
 .rich-table-tools + table.doc-table-rich {
@@ -2490,7 +2489,7 @@ html[data-theme='dark'] .app-shell {
   padding: 4px 0;
   border: 1px solid var(--cd-border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--cd-panel);
   box-shadow: 0 10px 24px rgba(16, 24, 40, 0.18);
   color: var(--cd-text);
   font-size: 12px;
@@ -2515,11 +2514,11 @@ html[data-theme='dark'] .app-shell {
   cursor: not-allowed;
 }
 .table-context-menu button.danger {
-  color: #d93025;
+  color: var(--cd-danger);
 }
 .table-context-menu button.danger:hover:not(:disabled) {
-  background: #fce8e6;
-  color: #c5221f;
+  background: var(--cd-danger-soft);
+  color: var(--cd-danger);
 }
 .table-context-sep {
   height: 1px;

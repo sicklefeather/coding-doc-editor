@@ -78,7 +78,7 @@ watch(modelRuns, (value) => {
 // 主题变化只改 CSS 映射、不改结构签名。用当前 DOM 回读的 runs 重新序列化，
 // 避免 displayRuns 落后于输入时把用户刚打的字冲掉。
 watch(
-  () => [theme.state.mode, JSON.stringify(theme.state.custom)].join('|'),
+  () => theme.state.mode,
   () => {
     const runs = root.value ? readDom() : displayRuns.value
     displayHtml.value = runsToEditorHtml(runs, theme.state)

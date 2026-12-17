@@ -1883,6 +1883,37 @@ try {
   const dark = JSON.parse(darkColor)
   check('切深色主题后 $danger 即时变化', dark.mode === 'dark' && dark.color !== lightColor, JSON.stringify(dark))
 
+  // 界面本身变深色（DECISIONS #121）：body 背景深、文字浅，--cd-* 变量被 dark 覆盖
+  const darkUi = JSON.parse(await s6Cdp.evaluate(`JSON.stringify((() => {
+    const cs = getComputedStyle(document.body)
+    const root = getComputedStyle(document.documentElement)
+    return {
+      bg: cs.backgroundColor,
+      fg: cs.color,
+      panel: root.getPropertyValue('--cd-panel').trim(),
+      colorScheme: getComputedStyle(document.querySelector('.app-shell')).colorScheme
+    }
+  })())`))
+  // 深色 rgb：bg 各通道 < 100；fg 各通道 > 180
+  const rgbOf = (s) => (s.match(/\d+/g) ?? []).slice(0, 3).map(Number)
+  const [br, bg, bb] = rgbOf(darkUi.bg)
+  const [fr, fg, fb] = rgbOf(darkUi.fg)
+  check(
+    '深色主题：应用界面背景变深、文字变浅（DECISIONS #121）',
+    darkUi.colorScheme === 'dark' && br < 100 && bg < 100 && bb < 100 && fr > 180 && fg > 180 && fb > 180,
+    JSON.stringify(darkUi)
+  )
+
+  // 自定义主题已移除：切换器只有浅色/深色两项（DECISIONS #121）
+  const themeOptions = JSON.parse(await s6Cdp.evaluate(`JSON.stringify(
+    [...document.querySelectorAll('[data-action="theme-mode"] option')].map((o) => o.value)
+  )`))
+  check(
+    '主题切换器只有浅色 / 深色，无自定义（DECISIONS #121）',
+    themeOptions.join(',') === 'light,dark',
+    JSON.stringify(themeOptions)
+  )
+
   const semantic = JSON.parse(await s6Cdp.evaluate(`(async () => {
     document.querySelector('[data-mode="edit"]')?.click()
     await new Promise((r) => setTimeout(r, 700))

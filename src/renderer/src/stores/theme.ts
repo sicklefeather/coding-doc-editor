@@ -18,11 +18,7 @@ import {
 const state = reactive<ThemeConfig>(normalizeTheme(DEFAULT_THEME))
 let version = 0
 
-const palette = computed<ThemePalette>(() => {
-  if (state.mode === 'dark') return DARK_THEME
-  if (state.mode === 'custom') return state.custom
-  return LIGHT_THEME
-})
+const palette = computed<ThemePalette>(() => (state.mode === 'dark' ? DARK_THEME : LIGHT_THEME))
 
 function apply(): void {
   const root = document.documentElement
@@ -47,14 +43,6 @@ async function setMode(mode: ThemeMode): Promise<void> {
   await window.codingdoc?.saveTheme?.(next)
 }
 
-async function setVariable(name: keyof ThemePalette, color: string): Promise<void> {
-  const custom = { ...state.custom, [name]: color }
-  const next = normalizeTheme({ ...state, mode: 'custom', custom })
-  Object.assign(state, next)
-  apply()
-  await window.codingdoc?.saveTheme?.(next)
-}
-
 function color(value: string | undefined) {
   // version 依赖保证主题切换后 v-html 重新生成
   void version
@@ -67,7 +55,6 @@ export function useTheme() {
     palette,
     init,
     setMode,
-    setVariable,
     color,
     get version() {
       return version

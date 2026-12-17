@@ -4,6 +4,7 @@
 把自定义标签渲染成可编辑控件，用户改完保存后，把改动**精确同步回真实 JS / C# 源文件**。
 
 - 当前版本：**v0.1.2**（`0.1.x` 只做小修小补、功能不变；较大变动从 `0.2.x` 起）
+- 主题：工具栏「主题」下拉切浅色 / 深色，整个界面（含源码编辑器）跟随切换；无自定义主题（见 DECISIONS #121）
 - 仓库地址：GitHub [sicklefeather/coding-doc-editor](https://github.com/sicklefeather/coding-doc-editor) ｜ Gitee [x_aop_ng/coding-doc-editor](https://gitee.com/x_aop_ng/coding-doc-editor)
 - 需求（做什么）：[需求文档](./docs/需求文档/需求文档.md)
 - **读 / 改 .codingdoc 前先看**：[标签速查：源码 ↔ 显示](#tag-cheatsheet) —— 源码标签 ↔ 界面实际显示的映射（本文件下方，AI 尤其要看）

@@ -233,7 +233,7 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
       return next
     },
     getUiState: async () => options.ui ?? null,
-    getTheme: async () => options.theme ?? { mode: 'light', custom: { danger: '#d93025', warn: '#b7791f', ok: '#1f8b4c', info: '#1b6ec2', accent: '#2f6fed' } },
+    getTheme: async () => options.theme ?? { mode: 'light' },
     saveTheme: async (theme: ThemeConfig) => {
       calls.push('saveTheme')
       return theme

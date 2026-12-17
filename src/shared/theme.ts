@@ -5,7 +5,7 @@
  * 主题定义放编辑器本地配置，不写进 .codingdoc；变量名按用途命名（语义化），
  * 不把具体颜色写死在文档里。
  */
-export type ThemeMode = 'light' | 'dark' | 'custom'
+export type ThemeMode = 'light' | 'dark'
 
 export const THEME_VARIABLES = ['danger', 'warn', 'ok', 'info', 'accent'] as const
 export type ThemeVariable = (typeof THEME_VARIABLES)[number]
@@ -33,12 +33,10 @@ export const FALLBACK_COLOR = '#8a9099'
 
 export interface ThemeConfig {
   mode: ThemeMode
-  custom: ThemePalette
 }
 
 export const DEFAULT_THEME: ThemeConfig = {
-  mode: 'light',
-  custom: { ...LIGHT_THEME }
+  mode: 'light'
 }
 
 export interface ColorResolution {
@@ -50,22 +48,13 @@ const NAMED_COLOR = /^[a-zA-Z]{3,20}$/
 const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/
 
 function paletteFor(theme: ThemeConfig): ThemePalette {
-  if (theme.mode === 'dark') return DARK_THEME
-  if (theme.mode === 'custom') return theme.custom
-  return LIGHT_THEME
+  return theme.mode === 'dark' ? DARK_THEME : LIGHT_THEME
 }
 
 export function normalizeTheme(input: unknown): ThemeConfig {
-  const raw = (input ?? {}) as Partial<ThemeConfig>
-  const mode: ThemeMode = raw.mode === 'dark' || raw.mode === 'custom' ? raw.mode : 'light'
-  const source = (raw.custom ?? {}) as Partial<ThemePalette>
-  const fallback = mode === 'dark' ? DARK_THEME : LIGHT_THEME
-  const custom = { ...fallback }
-  for (const key of THEME_VARIABLES) {
-    const value = typeof source[key] === 'string' ? source[key]!.trim() : ''
-    if (HEX_COLOR.test(value) || NAMED_COLOR.test(value)) custom[key] = value
-  }
-  return { mode, custom }
+  const raw = (input ?? {}) as { mode?: unknown }
+  // 旧配置里 mode=custom 一律回退浅色（自定义主题已移除）；非法值同样回退浅色
+  return { mode: raw?.mode === 'dark' ? 'dark' : 'light' }
 }
 
 /**
@@ -93,7 +82,5 @@ export function resolveThemeColor(value: string | undefined, theme: ThemeConfig)
 }
 
 export function themeLabel(mode: ThemeMode): string {
-  if (mode === 'dark') return '深色'
-  if (mode === 'custom') return '自定义'
-  return '浅色'
+  return mode === 'dark' ? '深色' : '浅色'
 }
