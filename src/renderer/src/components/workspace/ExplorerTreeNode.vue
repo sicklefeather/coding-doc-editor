@@ -72,6 +72,8 @@ function onDragStart(event: DragEvent) {
     event.preventDefault()
     return
   }
+  // 拖放不自动转移焦点：主动聚焦树行，让拖完后的 Ctrl+Z 撤销文件操作而非文档编辑（DECISIONS #126）
+  ;(event.currentTarget as HTMLElement | null)?.focus()
   ws.beginTreeDrag(props.node.path)
   if (event.dataTransfer) {
     event.dataTransfer.setData('text/plain', props.node.path)
@@ -98,6 +100,7 @@ function onDragLeave() {
 }
 
 async function onDrop(event: DragEvent) {
+  ;(event.currentTarget as HTMLElement | null)?.focus()
   const source = ws.state.treeDrag ?? event.dataTransfer?.getData('text/plain') ?? null
   if (!canDrop(source)) {
     ws.endTreeDrag()

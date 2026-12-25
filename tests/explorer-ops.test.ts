@@ -275,3 +275,49 @@ describe('Ctrl+Z 撤销文件操作（DECISIONS #124）', () => {
     wrapper.unmount()
   })
 })
+
+describe('拖拽移动后 Ctrl+Z 撤销（DECISIONS #126）', () => {
+  it('焦点此前在编辑区时，拖拽移动后 Ctrl+Z 仍能撤销文件操作', async () => {
+    const { wrapper, bridge, ws } = await setup({
+      renameResult: { ok: true, updatedDocs: [], snapshots: [] },
+      undoResult: { ok: true, updatedDocs: [] }
+    })
+    // 模拟用户正在编辑正文，焦点留在 contenteditable 上，然后直接拖拽文件
+    const editable = document.createElement('div')
+    editable.setAttribute('contenteditable', 'true')
+    document.body.appendChild(editable)
+    editable.focus()
+    expect(document.activeElement).toBe(editable)
+
+    const hero = wrapper.find(`[data-tree-path="${PROJ}/Images/hero.png"]`)
+    const assets = wrapper.find(`[data-tree-path="${PROJ}/Assets"]`)
+    const dt = { setData: () => undefined, effectAllowed: 'move', dropEffect: 'move' }
+    const dragEvent = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'dataTransfer', { value: dt })
+      return event
+    }
+    hero.element.dispatchEvent(dragEvent('dragstart'))
+    await nextTick()
+    assets.element.dispatchEvent(dragEvent('dragover'))
+    await nextTick()
+    assets.element.dispatchEvent(dragEvent('drop'))
+    await flushPromises()
+
+    expect(bridge.calls).toContain(`renameResource:${PROJ}/Images/hero.png->${PROJ}/Assets/hero.png`)
+    expect(ws.state.fileOpHistory).toHaveLength(1)
+    // 拖拽后焦点应已移到资源管理器树行，而非留在编辑区
+    expect(document.activeElement).not.toBe(editable)
+    expect((document.activeElement as HTMLElement)?.closest('.tree-row')).not.toBeNull()
+
+    // 真实浏览器里键盘事件目标就是当前焦点元素
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'z', ctrlKey: true, bubbles: true, cancelable: true
+    }))
+    await flushPromises()
+
+    expect(bridge.calls).toContain(`undoRenameResource:${PROJ}/Assets/hero.png->${PROJ}/Images/hero.png`)
+    editable.remove()
+    wrapper.unmount()
+  })
+})
