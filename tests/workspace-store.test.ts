@@ -2,7 +2,7 @@
 /**
  * 工作区状态（阶段 2.5）：多标签、分屏 / 合并、持久化恢复、关闭汇总提醒、资源管理器根
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import App from '@renderer/App.vue'
@@ -32,8 +32,24 @@ async function freshWorkspace(options: FakeBridgeOptions = {}): Promise<{
   return { ws: mod.useWorkspace(), bridge }
 }
 
+// freshWorkspace 每次 vi.resetModules() 都会重新加载 store；模块级 watch 的防抖定时器
+// 若拖到 jsdom teardown 之后触发，会抛 window is not defined，逐个测试结束前统一清掉
+const pendingTimers = new Set<number>()
+const nativeSetTimeout = window.setTimeout.bind(window)
+
 beforeEach(() => {
   installFakeBridge()
+  vi.spyOn(window, 'setTimeout').mockImplementation(((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    const id = nativeSetTimeout(handler as (...a: unknown[]) => void, delay, ...args)
+    pendingTimers.add(id as unknown as number)
+    return id
+  }) as typeof window.setTimeout)
+})
+
+afterEach(() => {
+  for (const id of pendingTimers) window.clearTimeout(id)
+  pendingTimers.clear()
+  vi.restoreAllMocks()
 })
 
 describe('新建文档（走工作区标签）', () => {

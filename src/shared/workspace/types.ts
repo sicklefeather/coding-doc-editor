@@ -2,6 +2,7 @@
  * 工作区界面用到的公共类型（需求 4.8）
  * 纯数据：既用于主进程扫描结果，也用于渲染进程状态与 electron-store 缓存。
  */
+import { MEDIA_PICK } from '../doc/snippets'
 
 /* ------------------------------ 编辑器标签 / 组 ------------------------------ */
 
@@ -49,15 +50,36 @@ export interface ExplorerTreeResult {
   scannedFiles: number
 }
 
+/** 改写前的文档内容快照，供撤销文件操作还原（DECISIONS #124） */
+export interface DocSnapshot {
+  path: string
+  content: string
+}
+
+/** 移动 / 重命名及其撤销的统一结果 */
+export interface RenameResourceResult {
+  ok: boolean
+  source: string
+  target: string
+  /** 已同步改写的 .codingdoc 绝对路径 */
+  updatedDocs: string[]
+  /** 改写前的文档内容快照（只有正向操作返回） */
+  snapshots: DocSnapshot[]
+  errors: string[]
+  message?: string
+}
+
 /* ------------------------------ 编辑器级设置 ------------------------------ */
 
 export interface WorkspaceSettings {
-  /** glob 白名单，默认 *.codingdoc / *.js / *.cs / *.json */
+  /** glob 白名单，默认代码文件 + 文档支持的图片 / 视频 / 音频 */
   includeGlobs: string[]
   /** 目录遍历时跳过的目录名 */
   excludeDirs: string[]
   /** 插入媒体时，项目外文件复制进项目的相对目录（默认 images）；DECISIONS #110 */
   mediaDir?: string
+  /** 默认设置增量迁移版本（DECISIONS #128） */
+  settingsVersion?: number
 }
 
 export type SidebarView = 'explorer' | 'outline'
@@ -85,8 +107,46 @@ export interface PersistedUiState {
   openedFolders?: OpenedFolder[]
 }
 
+/** 文档支持的媒体扩展名对应的 glob（与 MEDIA_PICK 保持单一来源） */
+export const MEDIA_INCLUDE_GLOBS: string[] = Object.values(MEDIA_PICK).flatMap((pick) =>
+  pick.extensions.map((ext) => `*.${ext}`)
+)
+
+/** 默认设置变更版本：新增默认项时递增，并在 SETTINGS_MIGRATIONS 登记增量 */
+export const SETTINGS_DEFAULTS_VERSION = 2
+
+/** 每次版本递增时向旧配置追加的默认项，不覆盖用户自己的删除与自定义 */
+export const SETTINGS_MIGRATIONS: Record<number, { includeGlobs: string[]; excludeDirs: string[] }> = {
+  2: { includeGlobs: MEDIA_INCLUDE_GLOBS, excludeDirs: ['.vs'] }
+}
+
+/** 把旧版本已保存的设置补齐到当前默认项（幂等，大小写不敏感去重） */
+export function migrateWorkspaceSettings(
+  input: WorkspaceSettings,
+  fromVersion: number
+): WorkspaceSettings {
+  const includeGlobs = [...input.includeGlobs]
+  const excludeDirs = [...input.excludeDirs]
+  const appendMissing = (target: string[], additions: string[]): void => {
+    const seen = new Set(target.map((item) => item.toLowerCase()))
+    for (const item of additions) {
+      const key = item.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      target.push(item)
+    }
+  }
+  for (let version = fromVersion + 1; version <= SETTINGS_DEFAULTS_VERSION; version++) {
+    const delta = SETTINGS_MIGRATIONS[version]
+    if (!delta) continue
+    appendMissing(includeGlobs, delta.includeGlobs)
+    appendMissing(excludeDirs, delta.excludeDirs)
+  }
+  return { ...input, includeGlobs, excludeDirs, settingsVersion: SETTINGS_DEFAULTS_VERSION }
+}
+
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
-  includeGlobs: ['*.codingdoc', '*.js', '*.cs', '*.json'],
+  includeGlobs: ['*.codingdoc', '*.js', '*.cs', '*.json', ...MEDIA_INCLUDE_GLOBS],
   excludeDirs: [
     '.git',
     'node_modules',
@@ -95,11 +155,13 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
     'bin',
     'obj',
     '.vscode',
+    '.vs',
     '.idea',
     'Library',
     'Temp'
   ],
-  mediaDir: 'images'
+  mediaDir: 'images',
+  settingsVersion: SETTINGS_DEFAULTS_VERSION
 }
 
 /** 清洗媒体导入目录：去首尾斜杠与 . 段，拒绝绝对路径 / 越界 ..，空则退回默认 */

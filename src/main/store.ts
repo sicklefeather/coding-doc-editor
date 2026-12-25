@@ -14,7 +14,9 @@ import Store from 'electron-store'
 import {
   DEFAULT_SIDEBAR,
   DEFAULT_WORKSPACE_SETTINGS,
+  migrateWorkspaceSettings,
   normalizeMediaDir,
+  SETTINGS_DEFAULTS_VERSION,
   type PersistedUiState,
   type WorkspaceSettings
 } from '@shared/workspace/types'
@@ -45,7 +47,12 @@ export const store = new Store<Schema>({
 
 export function readSettings(): WorkspaceSettings {
   const raw = store.get('settings')
-  return normalizeSettings(raw)
+  const normalized = normalizeSettings(raw)
+  const version = Number(raw?.settingsVersion) || 1
+  if (version >= SETTINGS_DEFAULTS_VERSION) return normalized
+  const migrated = normalizeSettings(migrateWorkspaceSettings(normalized, version))
+  store.set('settings', migrated)
+  return migrated
 }
 
 const MAX_PATTERNS = 50
@@ -75,7 +82,8 @@ export function normalizeSettings(input: unknown): WorkspaceSettings {
   return {
     includeGlobs: includeGlobs.length > 0 ? includeGlobs : [...DEFAULT_WORKSPACE_SETTINGS.includeGlobs],
     excludeDirs,
-    mediaDir: normalizeMediaDir(raw.mediaDir)
+    mediaDir: normalizeMediaDir(raw.mediaDir),
+    settingsVersion: SETTINGS_DEFAULTS_VERSION
   }
 }
 

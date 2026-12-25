@@ -16,7 +16,7 @@ import type {
   ResourceTarget,
   OpenExternalPayload,
 } from '@shared/types'
-import type { PersistedUiState, WorkspaceSettings } from '@shared/workspace/types'
+import type { DocSnapshot, PersistedUiState, WorkspaceSettings } from '@shared/workspace/types'
 import type { ExternalAppsConfig } from '@shared/external'
 
 const api: CodingDocApi = {
@@ -57,7 +57,7 @@ const api: CodingDocApi = {
   undoRenameResource: (payload: {
     source: string
     target: string
-    snapshots: Array<{ path: string; content: string }>
+    snapshots: DocSnapshot[]
     roots: string[]
   }) => ipcRenderer.invoke('workspace:undo-rename-resource', payload),
   pickMoveTarget: (source: string) => ipcRenderer.invoke('workspace:pick-move-target', source),

@@ -48,8 +48,9 @@ describe('目录扫描', () => {
 
     const tree = result.roots[0]
     expect(names(tree.children)).toEqual(['Assets', 'Data', 'Scripts', 'a.codingdoc'])
-    // md / txt / png 不在白名单
+    // md / txt 不在白名单
     expect(names(tree.children)).not.toContain('readme.md')
+    expect(names(tree.children)).not.toContain('notes.txt')
     // 空目录也显示（DECISIONS #125）
     expect(findNode(tree.children, 'Assets')?.type).toBe('dir')
     expect(names(findNode(tree.children, 'Assets')?.children)).toEqual([])
@@ -131,6 +132,20 @@ describe('目录扫描', () => {
     })
     expect(result.truncated).toBe(true)
     expect(result.scannedFiles).toBe(1)
+  })
+
+  it('默认显示文档支持的图片 / 视频 / 音频，并跳过 .vs 目录（DECISIONS #128）', async () => {
+    await touch('Assets', 'icon.png')
+    await touch('Assets', 'intro.mp4')
+    await touch('Assets', 'bgm.mp3')
+    await touch('Assets', 'notes.txt')
+    await touch('.vs', 'MyProject.suo')
+    const result = await scanWorkspace([root], { settings: DEFAULT_WORKSPACE_SETTINGS })
+    const tree = result.roots[0]
+    expect(names(tree.children)).not.toContain('.vs')
+    expect(names(findNode(tree.children, 'Assets')?.children)).toEqual([
+      'bgm.mp3', 'icon.png', 'intro.mp4'
+    ])
   })
 
   it('嵌套空目录也按层级展示（DECISIONS #125）', async () => {

@@ -511,10 +511,6 @@ function cancelTreeRename(): void {
   state.treeEditValue = ''
 }
 
-function setTreeEditValue(value: string): void {
-  state.treeEditValue = value
-}
-
 function beginTreeDrag(path: string): void {
   state.treeDrag = path
   state.treeDropTarget = null
@@ -963,7 +959,6 @@ export function useWorkspace() {
     closeTreeMenu,
     beginTreeRename,
     cancelTreeRename,
-    setTreeEditValue,
     commitTreeRename,
     beginTreeDrag,
     setTreeDropTarget,

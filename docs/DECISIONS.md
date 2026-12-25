@@ -1088,3 +1088,30 @@
 - **原因**：Electron IPC 只能克隆纯数据，Vue reactive Proxy 不可克隆。
 - **影响**：撤销链路在真实 Electron 中终于生效；#124 / #126 的焦点分流与拖拽聚焦仍然必要（编辑区按 Ctrl+Z 仍走文档撤销）。
 - **教训**：凡是把 reactive state 里的对象 / 数组传给 `ipcRenderer.invoke`，必须先深拷贝成纯对象（`plain()` / `JSON.parse(JSON.stringify())`）；涉及 IPC 的链路必须用真实浏览器 E2E 覆盖，fakeBridge 测不到结构化克隆错误。验证：typecheck 三端全绿、`npm test` 526/526、build 成功、`npm run e2e` 107/107（新增 2 项真实 Ctrl+Z 断言）。
+
+## 128. 默认跳过 `.vs`、默认显示文档支持的媒体文件
+
+- **问题**：`.vs`（Visual Studio 解决方案用户目录）此前不在默认排除目录里；文档支持的图片 / 视频 / 音频此前也不在默认白名单里，资源管理器看不到这些素材文件。
+- **决定**：
+  1. `DEFAULT_WORKSPACE_SETTINGS.excludeDirs` 增加 `.vs`。
+  2. `DEFAULT_WORKSPACE_SETTINGS.includeGlobs` 从 `MEDIA_PICK`（`src/shared/doc/snippets.ts`）派生 `MEDIA_INCLUDE_GLOBS`，覆盖文档支持的全部图片 / 视频 / 音频扩展名（png/jpg/jpeg/gif/webp/svg/bmp/avif、mp3/wav/ogg/m4a/aac/flac、mp4/webm/ogv/mov/mkv），与媒体文件选择框共用单一来源；设置窗口白名单 textarea 调高到 8 行便于查看。
+  3. 新增 `settingsVersion` / `SETTINGS_MIGRATIONS` / `migrateWorkspaceSettings`：旧版已持久化的设置首次读取时只追加新增默认项（大小写不敏感去重），保留用户既有自定义与删除，并写回 store；`writeSettings` 与 `normalizeSettings` 盖上当前版本号。
+- **原因**：只改默认值对已保存过设置的用户不生效，必须一次性增量迁移；增量而非全量合并，避免把用户主动删掉的旧默认项又塞回来。
+- **影响**：默认白名单 4 → 23 条（仍在 `MAX_PATTERNS=50` 内）；`.vs` 目录不再进入目录树。验证：typecheck 三端全绿、`npm test` 529/529、build 成功、`npm run e2e` 110/110（新增 3 项真实浏览器断言）。
+
+---
+
+## 0.1.4 决策速览（#123~#128 的最终形态）
+
+0.1.3 发布后按交付形态归并：
+
+- **资源管理器可编辑**：F2 / 右键 / 拖拽移动与重命名文件、目录，同步改写工作区 `.codingdoc` 开始标签里的相对 `path`（正文与 raw-text 不动），空目录按层级显示。→ #123/#125
+- **文件操作可撤销**：会话级 `fileOpHistory` + 文档快照，非编辑区 Ctrl+Z 撤销移动 / 重命名，拖拽主动聚焦树行，IPC 前转纯对象避开 Vue Proxy 克隆错误。→ #124/#126/#127
+- **默认过滤调整**：默认跳过 `.vs`，默认显示文档支持的图片 / 视频 / 音频（从 `MEDIA_PICK` 派生），旧设置一次性增量迁移。→ #128
+- **验证基线**：typecheck 三端全绿、`npm test` 529/529、`npm run e2e` 110/110。
+
+## 129. 升版 0.1.4
+
+- **决定**：`package.json` / `package-lock.json` 项目版本从 `0.1.3` 升到 `0.1.4`；README、需求文档、需求来源与取舍、功能设计文档的版本号与打包产物名（`CodingDoc-0.1.4-setup.exe`）同步。依赖版本不动。
+- **原因**：0.1.3 提交（9abd329）后累积 #123~#128 一批小修，用户要求清理代码 / 注释、完善文档并升版。
+- **影响**：版本线仍属 `0.1.x`（功能小修，不新增需求线）；`0.2.x` 约定不变。清理了死代码 `setTreeEditValue`、重复的目录对话框选项 / 失败结果构造 / 文件操作结果类型 / 拖拽源解析；修复了 `tests/workspace-store.test.ts` 的 `persistTimer` 泄漏（此前偶发 teardown 后 `window is not defined` 导致 `npm test` 退出码 1）；功能设计文档补 12.3 节「资源管理器文件移动 / 重命名与撤销」。

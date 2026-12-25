@@ -6,8 +6,10 @@ export type { ThemeConfig } from './theme'
  * 这些类型同时被主进程（Node）与渲染进程（Chromium）引用。
  */
 import type {
+  DocSnapshot,
   ExplorerTreeResult,
   PersistedUiState,
+  RenameResourceResult,
   WorkspaceSettings
 } from './workspace/types'
 
@@ -464,30 +466,14 @@ export interface CodingDocApi {
     source: string
     target: string
     roots: string[]
-  }): Promise<{
-    ok: boolean
-    source: string
-    target: string
-    updatedDocs: string[]
-    snapshots: Array<{ path: string; content: string }>
-    errors: string[]
-    message?: string
-  }>
+  }): Promise<RenameResourceResult>
   /** 撤销最近一次移动 / 重命名（DECISIONS #124） */
   undoRenameResource(payload: {
     source: string
     target: string
-    snapshots: Array<{ path: string; content: string }>
+    snapshots: DocSnapshot[]
     roots: string[]
-  }): Promise<{
-    ok: boolean
-    source: string
-    target: string
-    updatedDocs: string[]
-    snapshots: Array<{ path: string; content: string }>
-    errors: string[]
-    message?: string
-  }>
+  }): Promise<RenameResourceResult>
   /** 弹目录选择框，返回「移动到…」的目标文件夹；取消返回 null */
   pickMoveTarget(source: string): Promise<string | null>
   /** 显式打开的文件夹自身是否是项目根（不写项目根缓存） */

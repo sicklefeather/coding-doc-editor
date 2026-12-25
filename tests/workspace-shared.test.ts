@@ -13,7 +13,14 @@ import {
   relativePath,
   samePath
 } from '@shared/workspace/paths'
-import { DEFAULT_WORKSPACE_SETTINGS } from '@shared/workspace/types'
+import { MEDIA_PICK } from '@shared/doc/snippets'
+import {
+  DEFAULT_WORKSPACE_SETTINGS,
+  MEDIA_INCLUDE_GLOBS,
+  migrateWorkspaceSettings,
+  SETTINGS_DEFAULTS_VERSION,
+  type WorkspaceSettings
+} from '@shared/workspace/types'
 
 describe('路径工具', () => {
   it('basename / parentDir 同时接受 / 与 \\', () => {
@@ -76,9 +83,16 @@ describe('glob → 正则', () => {
 describe('白名单匹配（需求 4.8.2）', () => {
   const defaults = DEFAULT_WORKSPACE_SETTINGS.includeGlobs
 
-  it('默认白名单命中 codingdoc / js / cs / json', () => {
+  it('默认白名单命中 codingdoc / js / cs / json 与文档支持的图片、视频、音频', () => {
     for (const name of ['a.codingdoc', 'a.js', 'A.CS', 'data.json']) {
       expect(matchesGlobs(name, name, defaults), name).toBe(true)
+    }
+    for (const pick of Object.values(MEDIA_PICK)) {
+      for (const ext of pick.extensions) {
+        const name = `Assets/media.${ext}`
+        expect(matchesGlobs(name, `media.${ext}`, defaults), name).toBe(true)
+        expect(matchesGlobs(name.toUpperCase(), `MEDIA.${ext.toUpperCase()}`, defaults), name).toBe(true)
+      }
     }
     expect(matchesGlobs('a.ts', 'a.ts', defaults)).toBe(false)
     expect(matchesGlobs('README.md', 'README.md', defaults)).toBe(false)
@@ -103,9 +117,11 @@ describe('白名单匹配（需求 4.8.2）', () => {
 describe('排除目录', () => {
   const excludes = DEFAULT_WORKSPACE_SETTINGS.excludeDirs
 
-  it('默认排除项大小写不敏感', () => {
+  it('默认排除项大小写不敏感，且包含 .vs', () => {
     expect(isExcludedDir('.git', excludes)).toBe(true)
     expect(isExcludedDir('node_modules', excludes)).toBe(true)
+    expect(isExcludedDir('.vs', excludes)).toBe(true)
+    expect(isExcludedDir('.VS', excludes)).toBe(true)
     expect(isExcludedDir('Library', excludes)).toBe(true)
     expect(isExcludedDir('temp', excludes)).toBe(true)
     expect(isExcludedDir('Scripts', excludes)).toBe(false)
@@ -130,5 +146,29 @@ describe('媒体导入目录清洗（DECISIONS #110）', () => {
     expect(normalizeMediaDir('C:/Windows')).toBe('images')
     expect(normalizeMediaDir('../escape')).toBe('images')
     expect(normalizeMediaDir('a/../b')).toBe('images')
+  })
+})
+
+describe('默认设置增量迁移（DECISIONS #128）', () => {
+  it('旧设置补齐 .vs 与媒体白名单，保留用户自定义与已有配置', () => {
+    const legacy: WorkspaceSettings = {
+      includeGlobs: ['*.codingdoc', '*.js', '*.cs', '*.json', '*.md'],
+      excludeDirs: ['.git', 'node_modules', 'CustomCache'],
+      mediaDir: 'Assets/Images'
+    }
+    const migrated = migrateWorkspaceSettings(legacy, 1)
+    expect(migrated.settingsVersion).toBe(SETTINGS_DEFAULTS_VERSION)
+    expect(migrated.mediaDir).toBe('Assets/Images')
+    expect(migrated.includeGlobs).toEqual([
+      '*.codingdoc', '*.js', '*.cs', '*.json', '*.md', ...MEDIA_INCLUDE_GLOBS
+    ])
+    expect(migrated.excludeDirs).toContain('.vs')
+    expect(migrated.excludeDirs).toContain('CustomCache')
+    expect(migrated.excludeDirs).toContain('.git')
+  })
+
+  it('已是当前版本则不重复追加', () => {
+    const current = { ...DEFAULT_WORKSPACE_SETTINGS }
+    expect(migrateWorkspaceSettings(current, SETTINGS_DEFAULTS_VERSION)).toEqual(current)
   })
 })

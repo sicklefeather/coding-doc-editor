@@ -11,6 +11,7 @@ import { readTextFile, writeTextFileAtomic } from '../fsx'
 import { isExcludedDir } from '@shared/workspace/globs'
 import { isSubPathOrEqual, normalizePath, samePath } from '@shared/workspace/paths'
 import { buildPathMappings, rewriteDocPaths } from '@shared/workspace/pathRewrite'
+import type { DocSnapshot, RenameResourceResult } from '@shared/workspace/types'
 
 export interface RenameResourcePayload {
   source: string
@@ -21,22 +22,7 @@ export interface RenameResourcePayload {
   excludeDirs?: string[]
 }
 
-export interface DocSnapshot {
-  path: string
-  content: string
-}
-
-export interface RenameResourceResult {
-  ok: boolean
-  source: string
-  target: string
-  /** 已同步改写的 .codingdoc 绝对路径 */
-  updatedDocs: string[]
-  /** 改写前的文档内容快照，供 Ctrl+Z 撤销（DECISIONS #124） */
-  snapshots: DocSnapshot[]
-  errors: string[]
-  message?: string
-}
+export type { DocSnapshot, RenameResourceResult }
 
 export interface UndoRenamePayload {
   /** 旧路径（撤销时移回这里） */
@@ -45,6 +31,10 @@ export interface UndoRenamePayload {
   target: string
   snapshots: DocSnapshot[]
   roots: string[]
+}
+
+function failure(source: string, target: string, message: string): RenameResourceResult {
+  return { ok: false, source, target, updatedDocs: [], snapshots: [], errors: [], message }
 }
 
 /** 安全校验：返回错误说明，合法时返回 null */
@@ -140,17 +130,13 @@ async function moveOnDisk(source: string, target: string): Promise<void> {
 
 export async function renameResource(payload: RenameResourcePayload): Promise<RenameResourceResult> {
   const { source, target, roots } = payload
-  const failure = (message: string): RenameResourceResult => ({
-    ok: false, source, target, updatedDocs: [], snapshots: [], errors: [], message
-  })
-
   const invalid = await validateRename(source, target)
-  if (invalid) return failure(invalid)
+  if (invalid) return failure(source, target, invalid)
 
   try {
     await moveOnDisk(source, target)
   } catch (error) {
-    return failure(`移动失败：${(error as Error).message}`)
+    return failure(source, target, `移动失败：${(error as Error).message}`)
   }
 
   const mappings = buildPathMappings(source, target, roots)
@@ -179,17 +165,13 @@ export async function renameResource(payload: RenameResourcePayload): Promise<Re
 /** 撤销最近一次移动 / 重命名：把 target 移回 source，并还原改写过的文档内容（DECISIONS #124） */
 export async function undoRenameResource(payload: UndoRenamePayload): Promise<RenameResourceResult> {
   const { source, target, snapshots } = payload
-  const failure = (message: string): RenameResourceResult => ({
-    ok: false, source, target, updatedDocs: [], snapshots: [], errors: [], message
-  })
-
   const invalid = await validateRename(target, source)
-  if (invalid) return failure(`无法撤销：${invalid}`)
+  if (invalid) return failure(source, target, `无法撤销：${invalid}`)
 
   try {
     await moveOnDisk(target, source)
   } catch (error) {
-    return failure(`撤销移动失败：${(error as Error).message}`)
+    return failure(source, target, `撤销移动失败：${(error as Error).message}`)
   }
 
   const updatedDocs: string[] = []

@@ -69,7 +69,7 @@ async function saveSettings(): Promise<void> {
         <h3 class="settings-section">白名单 / 排除目录</h3>
         <label class="settings-field">
           <span>显示的文件（glob，每行一条）</span>
-          <textarea v-model="includeText" rows="4" spellcheck="false" data-field="include-globs" />
+          <textarea v-model="includeText" rows="8" spellcheck="false" data-field="include-globs" />
         </label>
         <label class="settings-field">
           <span>跳过的目录（每行一条）</span>

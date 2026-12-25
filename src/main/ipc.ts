@@ -315,19 +315,16 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
 
   ipcMain.handle('workspace:pick-move-target', async (_event, source: string) => {
     const parent = source ? dirname(source) : undefined
+    const options: Electron.OpenDialogOptions = {
+      title: '移动到…',
+      properties: ['openDirectory'],
+      ...(parent ? { defaultPath: parent } : {})
+    }
     const win = getWindow()
     const result =
       win && !win.isDestroyed()
-        ? await dialog.showOpenDialog(win, {
-            title: '移动到…',
-            properties: ['openDirectory'],
-            ...(parent ? { defaultPath: parent } : {})
-          })
-        : await dialog.showOpenDialog({
-            title: '移动到…',
-            properties: ['openDirectory'],
-            ...(parent ? { defaultPath: parent } : {})
-          })
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
     if (result.canceled || result.filePaths.length === 0) return null
     return result.filePaths[0]
   })

@@ -87,9 +87,12 @@ function canDrop(source: string | null): boolean {
   return !isSubPathOrEqual(props.node.path, source)
 }
 
+function dragSource(event: DragEvent): string | null {
+  return ws.state.treeDrag ?? event.dataTransfer?.getData('text/plain') ?? null
+}
+
 function onDragOver(event: DragEvent) {
-  const source = ws.state.treeDrag ?? event.dataTransfer?.getData('text/plain') ?? null
-  if (!canDrop(source)) return
+  if (!canDrop(dragSource(event))) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   ws.setTreeDropTarget(props.node.path)
@@ -100,8 +103,9 @@ function onDragLeave() {
 }
 
 async function onDrop(event: DragEvent) {
+  // 拖放不转移焦点：聚焦树行，让拖完后的 Ctrl+Z 撤销文件操作（DECISIONS #126）
   ;(event.currentTarget as HTMLElement | null)?.focus()
-  const source = ws.state.treeDrag ?? event.dataTransfer?.getData('text/plain') ?? null
+  const source = dragSource(event)
   if (!canDrop(source)) {
     ws.endTreeDrag()
     return

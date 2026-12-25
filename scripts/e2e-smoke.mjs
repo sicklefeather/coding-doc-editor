@@ -303,6 +303,11 @@ try {
     '<h1>第二份文档</h1>\n<p>用来测分屏与大纲。</p>\n<h2>小节</h2>\n<p>正文</p>\n',
     'utf8'
   )
+  // DECISIONS #128：默认跳过 .vs、默认显示文档支持的媒体文件
+  await mkdir(join(work, '.vs'), { recursive: true })
+  await writeFile(join(work, '.vs', 'Demo.suo'), 'x', 'utf8')
+  await mkdir(join(work, 'Assets'), { recursive: true })
+  await writeFile(join(work, 'Assets', 'icon.png'), 'x', 'utf8')
 
   // 预置项目根缓存（等价于用户此前确认过），避免每次自动化都卡在确认弹窗
   const cacheKey = (path) => resolve(path).toLowerCase()
@@ -372,6 +377,31 @@ try {
     '活动栏有资源管理器 / 大纲两个按钮，默认停在资源管理器',
     opened.activeActivity.length === 1 && opened.activeActivity[0] === 'explorer'
   )
+
+  // 旧版已保存设置一次性补齐 .vs 与文档支持的媒体白名单（DECISIONS #128）
+  const migratedSettings = JSON.parse(
+    await wsCdp.evaluate('(async () => JSON.stringify(await window.codingdoc.getWorkspaceSettings()))()')
+  )
+  check(
+    '旧设置自动补齐 .vs 与媒体白名单',
+    migratedSettings.excludeDirs.includes('.vs') &&
+      ['png', 'mp3', 'mp4'].every((ext) => migratedSettings.includeGlobs.includes(`*.${ext}`)),
+    JSON.stringify(migratedSettings)
+  )
+  check(
+    '资源管理器跳过 .vs、显示图片文件',
+    !opened.treeLabels.includes('.vs') && opened.treeLabels.includes('Assets'),
+    JSON.stringify(opened.treeLabels)
+  )
+  const assetChildren = JSON.parse(await wsCdp.evaluate(`(async () => {
+    const assets = [...document.querySelectorAll('.tree-row')].find(
+      (r) => (r.querySelector('.label')?.textContent ?? '') === 'Assets'
+    )
+    assets?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 400))
+    return JSON.stringify([...document.querySelectorAll('.tree-row .label')].map((n) => n.textContent))
+  })()`))
+  check('展开 Assets 能看到 icon.png', assetChildren.includes('icon.png'), JSON.stringify(assetChildren))
 
   // 拖第二个标签到右边缘 → 分屏
   const dragResult = await wsCdp.evaluate(`(async () => {
