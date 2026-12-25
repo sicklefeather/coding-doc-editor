@@ -1238,6 +1238,79 @@ const placeNav = (el, from) => {
     JSON.stringify(nestedEdit)
   )
 
+  /* ---- 资源管理器重命名 / 拖拽移动 + 真实 Ctrl+Z 撤销（DECISIONS #124/#126/#127） ---- */
+  const ctrlZ = async () => {
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, nativeVirtualKeyCode: 17, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, nativeVirtualKeyCode: 17 })
+  }
+  const hasTreeNode = (abs) => wsCdp.evaluate(
+    `[...document.querySelectorAll('.tree-row')].some(r => (r.dataset.treePath || '').split('\\\\').join('/').toLowerCase() === ${JSON.stringify(abs.replace(/\\/g, '/').toLowerCase())})`
+  )
+  const cfg = join(work, 'Scripts', 'Config.js')
+  const cfg2 = join(work, 'Scripts', 'Config2.js')
+  const movedCfg = join(work, 'docs', 'Config.js')
+
+  // 展开 Scripts，并把焦点留在正文编辑区（模拟用户编辑后直接操作文件树）
+  await wsCdp.evaluate(`(() => {
+    const scripts = [...document.querySelectorAll('.tree-row')].find(r => (r.querySelector('.label')?.textContent ?? '') === 'Scripts')
+    if (scripts && (scripts.querySelector('.twisty')?.textContent ?? '').includes('▸')) scripts.click()
+    document.querySelector('.doc-editable')?.focus()
+  })()`)
+  await sleep(400)
+  await wsCdp.evaluate(`(() => {
+    const row = [...document.querySelectorAll('.tree-row')].find(r => (r.querySelector('.label')?.textContent ?? '') === 'Config.js')
+    row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }))
+  })()`)
+  await sleep(300)
+  await wsCdp.evaluate(`document.querySelector('[data-action="explorer-rename"]')?.click()`)
+  await sleep(300)
+  await wsCdp.evaluate(`(() => {
+    const input = document.querySelector('[data-action="tree-rename-input"]')
+    if (!input) return
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    setter.call(input, 'Config2.js')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })()`)
+  await sleep(800)
+  const renamedOk = await hasTreeNode(cfg2)
+  await ctrlZ()
+  await sleep(900)
+  const undoneRename = (await hasTreeNode(cfg)) && !(await hasTreeNode(cfg2))
+  const undoToast1 = await wsCdp.evaluate(`document.querySelector('footer')?.textContent?.trim() ?? ''`)
+  check(
+    '资源管理器重命名后按真实 Ctrl+Z 撤销（DECISIONS #127）',
+    renamedOk && undoneRename,
+    JSON.stringify({ renamedOk, undoneRename, toast: undoToast1 })
+  )
+
+  // 拖拽 Config.js 到 docs 目录，再按真实 Ctrl+Z 撤销
+  await wsCdp.evaluate(`(() => {
+    const docs = [...document.querySelectorAll('.tree-row')].find(r => (r.querySelector('.label')?.textContent ?? '') === 'docs')
+    if (docs && (docs.querySelector('.twisty')?.textContent ?? '').includes('▸')) docs.click()
+    const src = [...document.querySelectorAll('.tree-row')].find(r => (r.dataset.treePath || '').split('\\\\').join('/').toLowerCase() === ${JSON.stringify(cfg.replace(/\\/g, '/').toLowerCase())})
+    const dst = [...document.querySelectorAll('.tree-row')].find(r => (r.querySelector('.label')?.textContent ?? '') === 'docs')
+    if (!src || !dst) return
+    const dt = { setData: () => undefined, effectAllowed: 'move', dropEffect: 'move' }
+    const ev = (type) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.defineProperty(e, 'dataTransfer', { value: dt }); return e }
+    src.dispatchEvent(ev('dragstart'))
+    dst.dispatchEvent(ev('dragover'))
+    dst.dispatchEvent(ev('drop'))
+  })()`)
+  await sleep(800)
+  const movedOk = await hasTreeNode(movedCfg)
+  await ctrlZ()
+  await sleep(900)
+  const undoneMove = (await hasTreeNode(cfg)) && !(await hasTreeNode(movedCfg))
+  const undoToast2 = await wsCdp.evaluate(`document.querySelector('footer')?.textContent?.trim() ?? ''`)
+  check(
+    '资源管理器拖拽移动后按真实 Ctrl+Z 撤销（DECISIONS #127）',
+    movedOk && undoneMove,
+    JSON.stringify({ movedOk, undoneMove, toast: undoToast2 })
+  )
+
   wsCdp.close()
   wsChild.kill()
   await sleep(800)

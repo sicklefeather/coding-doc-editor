@@ -629,12 +629,14 @@ async function undoFileOp(): Promise<boolean> {
     state.toast = '没有可撤销的文件操作'
     return false
   }
-  if (!(await saveAll())) return false
+  const saved = await saveAll()
+  if (!saved) return false
 
   const { roots } = computeRoots()
   let result: Awaited<ReturnType<NonNullable<CodingDocApi['undoRenameResource']>>>
   try {
-    result = await api().undoRenameResource({ ...record, roots })
+    // 撤销栈里的对象被 Vue reactive 包成 Proxy，Electron IPC 结构化克隆无法直接传，先转纯对象
+    result = await api().undoRenameResource(plain({ source: record.source, target: record.target, snapshots: record.snapshots, roots }))
   } catch (error) {
     state.toast = `撤销失败：${(error as Error).message}`
     return false

@@ -1079,3 +1079,12 @@
 - **决定**：`ExplorerTreeNode` 在 `dragstart` 与 `drop` 时主动把焦点移到树行（VSCode 行为），使拖完后的 Ctrl+Z 落入非编辑区分流；焦点确实在编辑区时仍让位给文档编辑撤销（#124 约定不变）。
 - **原因**：拖拽是鼠标操作，用户不会先去点资源管理器；焦点必须随操作落到资源管理器，撤销域才与用户心智一致。
 - **影响**：拖拽后资源管理器节点获得键盘焦点（可继续 F2 重命名等）。新增 1 项复现测试（焦点在 contenteditable 时拖拽 → 焦点转移 → Ctrl+Z 撤销文件操作）。验证：typecheck 三端全绿、`npm test` 526/526、build 成功、`npm run e2e` 105/105。
+
+## 127. 修复 Ctrl+Z 无法撤销文件操作的真正根因（Vue Proxy 跨 IPC）
+
+- **问题**：#124 / #126 已实现文件操作撤销栈与拖拽焦点转移，但用户实测重命名 / 拖拽移动后按 Ctrl+Z 仍无反应。
+- **根因**：`undoFileOp` 把 `state.fileOpHistory` 里的记录展开后直接传给 `ipcRenderer.invoke`。`state` 是 Vue `reactive`，`snapshots` 被深层包成 Proxy 数组，Electron IPC 结构化克隆抛 `An object could not be cloned`，请求根本没到主进程；catch 里设置的 toast 又被 `activeDoc.state.toast` 的「已保存」遮住，界面看起来毫无反应。此前单测用 fakeBridge 不经过真实 IPC，掩盖了这个问题。
+- **决定**：`undoFileOp` 调用 `undoRenameResource` 前用 `plain()` 把 payload 转成纯对象；E2E 新增 2 条真实浏览器断言（重命名 / 拖拽移动后发真实 Ctrl+Z，按 `data-tree-path` 校验路径恢复），不再依赖 toast 文案。
+- **原因**：Electron IPC 只能克隆纯数据，Vue reactive Proxy 不可克隆。
+- **影响**：撤销链路在真实 Electron 中终于生效；#124 / #126 的焦点分流与拖拽聚焦仍然必要（编辑区按 Ctrl+Z 仍走文档撤销）。
+- **教训**：凡是把 reactive state 里的对象 / 数组传给 `ipcRenderer.invoke`，必须先深拷贝成纯对象（`plain()` / `JSON.parse(JSON.stringify())`）；涉及 IPC 的链路必须用真实浏览器 E2E 覆盖，fakeBridge 测不到结构化克隆错误。验证：typecheck 三端全绿、`npm test` 526/526、build 成功、`npm run e2e` 107/107（新增 2 项真实 Ctrl+Z 断言）。
