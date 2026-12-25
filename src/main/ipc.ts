@@ -47,6 +47,7 @@ import {
 import { openExternal, readMarkdownFile } from './external/service'
 import { resourceInfo } from './external/resource'
 import { scanWorkspace } from './workspace/tree'
+import { renameResource } from './workspace/fileOps'
 
 export interface AppRuntimeState {
   isDirty: boolean
@@ -302,6 +303,30 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
       })
     }
   )
+
+  // 移动 / 重命名资源并同步改写文档路径（DECISIONS #123）
+  ipcMain.handle('workspace:rename-resource', async (_event, payload) => {
+    return renameResource({ ...payload, excludeDirs: readSettings().excludeDirs })
+  })
+
+  ipcMain.handle('workspace:pick-move-target', async (_event, source: string) => {
+    const parent = source ? dirname(source) : undefined
+    const win = getWindow()
+    const result =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, {
+            title: '移动到…',
+            properties: ['openDirectory'],
+            ...(parent ? { defaultPath: parent } : {})
+          })
+        : await dialog.showOpenDialog({
+            title: '移动到…',
+            properties: ['openDirectory'],
+            ...(parent ? { defaultPath: parent } : {})
+          })
+    if (result.canceled || result.filePaths.length === 0) return null
+    return result.filePaths[0]
+  })
 
   /** 显式打开的文件夹自身是否是项目根（工程文件 / .git），不改项目根缓存 */
   ipcMain.handle('workspace:is-project-root-folder', async (_event, folder: string): Promise<boolean> =>

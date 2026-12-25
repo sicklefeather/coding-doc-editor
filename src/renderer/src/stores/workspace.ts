@@ -34,7 +34,7 @@ import {
   type TabRef,
   type WorkspaceSettings
 } from '@shared/workspace/types'
-import type { MenuAction } from '@shared/types'
+import type { CodingDocApi, MenuAction } from '@shared/types'
 
 export interface CodeFileState {
   path: string
@@ -71,6 +71,12 @@ interface WorkspaceState {
   activeHeading: Record<string, number>
   drag: DragState | null
   dropTarget: DropTarget | null
+  /** 资源管理器右键菜单（移动 / 重命名，DECISIONS #123） */
+  treeMenu: { x: number; y: number; path: string; name: string; isRoot: boolean } | null
+  treeEditing: string | null
+  treeEditValue: string
+  treeDrag: string | null
+  treeDropTarget: string | null
   jump: { docPath: string; start: number; line: number; token: number } | null
   toast: string
   busy: boolean
@@ -106,6 +112,11 @@ const state = reactive<WorkspaceState>({
   activeHeading: {},
   drag: null,
   dropTarget: null,
+  treeMenu: null,
+  treeEditing: null,
+  treeEditValue: '',
+  treeDrag: null,
+  treeDropTarget: null,
   jump: null,
   toast: '',
   busy: false,
@@ -472,6 +483,155 @@ async function updateSettings(next: WorkspaceSettings): Promise<void> {
   await refreshTree()
 }
 
+/* ------------------------------- 资源管理器：移动 / 重命名（DECISIONS #123） ------------------------------- */
+
+function openTreeMenu(payload: NonNullable<WorkspaceState['treeMenu']>): void {
+  state.treeMenu = payload
+}
+
+function closeTreeMenu(): void {
+  state.treeMenu = null
+}
+
+function beginTreeRename(path: string, name: string): void {
+  state.treeMenu = null
+  state.treeEditing = path
+  state.treeEditValue = name
+}
+
+function cancelTreeRename(): void {
+  state.treeEditing = null
+  state.treeEditValue = ''
+}
+
+function setTreeEditValue(value: string): void {
+  state.treeEditValue = value
+}
+
+function beginTreeDrag(path: string): void {
+  state.treeDrag = path
+  state.treeDropTarget = null
+}
+
+function setTreeDropTarget(path: string | null): void {
+  state.treeDropTarget = path
+}
+
+function endTreeDrag(): void {
+  state.treeDrag = null
+  state.treeDropTarget = null
+}
+
+function remapPath(path: string, source: string, target: string): string {
+  if (!isSubPathOrEqual(path, source)) return path
+  return `${target}${path.slice(source.length)}`
+}
+
+function remapLayout(layout: LayoutState, source: string, target: string): LayoutState {
+  const next = plain(layout)
+  const idMap = new Map<string, string>()
+  for (const group of next.groups) {
+    for (const tab of group.tabs) {
+      const newPath = remapPath(tab.path, source, target)
+      if (newPath === tab.path) continue
+      idMap.set(tabId(tab), tabId({ kind: tab.kind, path: newPath }))
+      tab.path = newPath
+    }
+    if (group.activeTabId && idMap.has(group.activeTabId)) {
+      group.activeTabId = idMap.get(group.activeTabId)!
+    }
+  }
+  if (next.activeTabId && idMap.has(next.activeTabId)) {
+    next.activeTabId = idMap.get(next.activeTabId)!
+  }
+  return next
+}
+
+async function applyRename(source: string, target: string): Promise<boolean> {
+  closeTreeMenu()
+  cancelTreeRename()
+  endTreeDrag()
+  if (!samePath(source, target) && !(await saveAll())) return false
+
+  const { roots } = computeRoots()
+  let result: Awaited<ReturnType<NonNullable<CodingDocApi['renameResource']>>>
+  try {
+    result = await api().renameResource({ source, target, roots })
+  } catch (error) {
+    state.toast = `操作失败：${(error as Error).message}`
+    return false
+  }
+  if (!result.ok) {
+    state.toast = result.message ?? '操作失败'
+    return false
+  }
+
+  const remap = (path: string) => remapPath(path, source, target)
+  state.openedFolders = state.openedFolders.map((folder) => ({ ...folder, path: remap(folder.path) }))
+  const expanded: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(state.expandedDirs)) {
+    expanded[pathKey(remap(key))] = value
+  }
+  state.expandedDirs = expanded
+  state.layout = remapLayout(state.layout, source, target)
+
+  for (const [key, file] of Object.entries(state.code)) {
+    const next = remap(file.path)
+    if (next === file.path) continue
+    delete state.code[key]
+    state.code[pathKey(next)] = { ...file, path: next, name: basename(next) }
+  }
+
+  const movedDocs: Array<{ oldPath: string; newPath: string; session: DocSession }> = []
+  for (const session of Object.values(state.docs)) {
+    const next = remap(session.state.path)
+    if (next !== session.state.path) movedDocs.push({ oldPath: session.state.path, newPath: next, session })
+  }
+  for (const item of movedDocs) {
+    delete state.docs[pathKey(item.oldPath)]
+    item.session.dispose()
+    const session = ensureDoc(item.newPath)
+    await session.loadContent()
+    await session.primeRoot()
+  }
+  // 路径被同步改写的其它已打开文档：重载内存源码，避免旧内容覆盖磁盘
+  for (const docPath of result.updatedDocs) {
+    if (movedDocs.some((item) => samePath(item.newPath, docPath))) continue
+    await state.docs[pathKey(docPath)]?.loadContent()
+  }
+
+  const verb = samePath(parentDir(source), parentDir(target)) ? '重命名' : '移动'
+  state.toast = `已${verb}：${basename(target)}${result.updatedDocs.length ? `，同步更新 ${result.updatedDocs.length} 个文档` : ''}`
+  await refreshTree()
+  return true
+}
+
+async function commitTreeRename(): Promise<boolean> {
+  const path = state.treeEditing
+  if (!path) return false
+  const name = state.treeEditValue.trim()
+  if (!name || name === '.' || name === '..' || /[/\\]/.test(name)) {
+    state.toast = '名称不能为空或包含路径分隔符'
+    cancelTreeRename()
+    return false
+  }
+  const target = `${parentDir(path)}/${name}`
+  if (samePath(path, target)) {
+    cancelTreeRename()
+    return false
+  }
+  return applyRename(path, target)
+}
+
+async function moveTreePath(source: string, targetDir: string): Promise<boolean> {
+  const target = `${targetDir.replace(/\/+$/, '')}/${basename(source)}`
+  if (isSubPathOrEqual(target, source) || samePath(source, target)) {
+    state.toast = '不能把文件夹移动到自身内部'
+    return false
+  }
+  return applyRename(source, target)
+}
+
 /* ------------------------------- 大纲跳转 ------------------------------- */
 
 function jumpTo(item: OutlineItem): void {
@@ -736,6 +896,16 @@ export function useWorkspace() {
     toggleDir,
     refreshTree,
     updateSettings,
+    openTreeMenu,
+    closeTreeMenu,
+    beginTreeRename,
+    cancelTreeRename,
+    setTreeEditValue,
+    commitTreeRename,
+    beginTreeDrag,
+    setTreeDropTarget,
+    endTreeDrag,
+    moveTreePath,
     jumpTo,
     setActiveHeading,
     toggleOutlineCollapse,

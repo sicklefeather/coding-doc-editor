@@ -898,6 +898,30 @@ button {
   background: var(--cd-surface-3);
 }
 
+/* 资源管理器重命名 / 拖拽移动（DECISIONS #123） */
+.tree-row[draggable='true'] {
+  cursor: grab;
+}
+
+.tree-row.tree-drop-target {
+  background: var(--cd-accent-soft);
+  outline: 1px solid var(--cd-accent);
+  outline-offset: -1px;
+}
+
+.tree-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--cd-accent);
+  border-radius: 3px;
+  background: var(--cd-panel);
+  color: var(--cd-text);
+  font-size: 12.5px;
+  outline: none;
+}
+
 .tree-row.is-project-root {
   color: var(--cd-accent);
   font-weight: 600;

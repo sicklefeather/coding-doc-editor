@@ -459,6 +459,21 @@ export interface CodingDocApi {
 
   // 工作区（需求 4.8）：目录扫描、编辑器级设置、UI 状态、命令行打开
   getWorkspaceTree(payload: { roots: string[]; projectRoots: string[] }): Promise<ExplorerTreeResult>
+  /** 移动 / 重命名文件或文件夹，并同步改写工作区 .codingdoc 里的相对路径（DECISIONS #123） */
+  renameResource(payload: {
+    source: string
+    target: string
+    roots: string[]
+  }): Promise<{
+    ok: boolean
+    source: string
+    target: string
+    updatedDocs: string[]
+    errors: string[]
+    message?: string
+  }>
+  /** 弹目录选择框，返回「移动到…」的目标文件夹；取消返回 null */
+  pickMoveTarget(source: string): Promise<string | null>
   /** 显式打开的文件夹自身是否是项目根（不写项目根缓存） */
   isProjectRootFolder(folder: string): Promise<boolean>
   getWorkspaceSettings(): Promise<WorkspaceSettings>

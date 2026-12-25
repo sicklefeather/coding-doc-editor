@@ -6,6 +6,7 @@
 import { computed } from 'vue'
 import { useWorkspace } from '@renderer/stores/workspace'
 import ExplorerTreeNode from './ExplorerTreeNode.vue'
+import ExplorerContextMenu from './ExplorerContextMenu.vue'
 
 const ws = useWorkspace()
 
@@ -46,5 +47,7 @@ const hasRoots = computed(() => hasTabs.value || ws.state.openedFolders.length >
         </div>
       </template>
     </div>
+
+    <ExplorerContextMenu v-if="ws.state.treeMenu" v-bind="ws.state.treeMenu" />
   </section>
 </template>
