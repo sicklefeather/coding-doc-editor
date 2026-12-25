@@ -2,10 +2,10 @@
  * 资源管理器目录扫描（需求 4.8.2，任务书 4.8 / 6.2）
  *
  * 渲染进程不碰 fs：这里按编辑器级 glob 白名单 + 排除目录递归扫描，
- * 回传只含「目录 + 命中的文件」的树。规则：
+ * 回传「目录 + 命中的文件」的树。规则：
  * - 所有 `.codingdoc` 一定显示（不看白名单，需求 4.8.2 明确）；
  * - 其他文件必须命中白名单；
- * - 目录只有（递归）包含可显示文件时才出现，避免把整个工程目录都铺出来；
+ * - 未被排除的目录都显示，包括空目录（DECISIONS #125 推翻 #23 的剪枝）；
  * - 文件夹在前、文件在后，同类按名称排序（大小写不敏感）。
  */
 import { promises as fs } from 'node:fs'
@@ -16,6 +16,7 @@ import type { ExplorerTreeNode, ExplorerTreeResult, WorkspaceSettings } from '@s
 
 const CODINGDOC_RE = /\.codingdoc$/i
 const DEFAULT_MAX_FILES = 4000
+const DEFAULT_MAX_DIRS = 2000
 const DEFAULT_MAX_DEPTH = 12
 
 export interface ScanOptions {
@@ -23,6 +24,7 @@ export interface ScanOptions {
   /** 需要着色的项目根（只对顶层节点生效） */
   projectRoots?: string[]
   maxFiles?: number
+  maxDirs?: number
   maxDepth?: number
 }
 
@@ -39,9 +41,11 @@ export async function scanWorkspace(roots: string[], options: ScanOptions): Prom
   const excludeDirs = options.settings.excludeDirs
   const projectRoots = options.projectRoots ?? []
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES
+  const maxDirs = options.maxDirs ?? DEFAULT_MAX_DIRS
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH
 
   let scannedFiles = 0
+  let scannedDirs = 0
   let truncated = false
 
   const scanDir = async (dir: string, relPath: string, depth: number): Promise<ExplorerTreeNode | null> => {
@@ -71,6 +75,11 @@ export async function scanWorkspace(roots: string[], options: ScanOptions): Prom
 
       if (entry.isDirectory()) {
         if (isExcludedDir(entry.name, excludeDirs)) continue
+        if (scannedDirs >= maxDirs) {
+          truncated = true
+          continue
+        }
+        scannedDirs += 1
         const child = await scanDir(fullPath, childRel, depth + 1)
         if (child) dirs.push(child)
         continue
@@ -83,8 +92,6 @@ export async function scanWorkspace(roots: string[], options: ScanOptions): Prom
       scannedFiles += 1
       files.push({ name: entry.name, path: fullPath, type: 'file' })
     }
-
-    if (dirs.length === 0 && files.length === 0 && depth > 0) return null
 
     dirs.sort(byName)
     files.sort(byName)

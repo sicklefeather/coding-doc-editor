@@ -47,10 +47,12 @@ describe('目录扫描', () => {
     expect(result.roots).toHaveLength(1)
 
     const tree = result.roots[0]
-    expect(names(tree.children)).toEqual(['Data', 'Scripts', 'a.codingdoc'])
+    expect(names(tree.children)).toEqual(['Assets', 'Data', 'Scripts', 'a.codingdoc'])
     // md / txt / png 不在白名单
     expect(names(tree.children)).not.toContain('readme.md')
-    expect(names(tree.children)).not.toContain('Assets') // 目录里没有可显示文件 → 不出现
+    // 空目录也显示（DECISIONS #125）
+    expect(findNode(tree.children, 'Assets')?.type).toBe('dir')
+    expect(names(findNode(tree.children, 'Assets')?.children)).toEqual([])
   })
 
   it('排除目录不进入树', async () => {
@@ -77,10 +79,10 @@ describe('目录扫描', () => {
     const tree = result.roots[0]
     expect(names(tree.children)).toContain('a.codingdoc')
     expect(names(findNode(tree.children, 'Data')?.children)).toEqual(['items.json'])
-    // js 不在本次白名单里
-    expect(names(findNode(tree.children, 'Scripts')?.children)).toEqual([])
-    // Scripts 里没有可显示文件了 → 目录被剪掉
-    expect(names(tree.children)).not.toContain('Scripts')
+    // js / cs 不在本次白名单里，但目录仍保留（空目录可见，DECISIONS #125）
+    expect(names(tree.children)).toContain('Scripts')
+    expect(names(findNode(tree.children, 'Scripts')?.children)).toEqual(['Sub'])
+    expect(names(findNode(findNode(tree.children, 'Scripts')?.children, 'Sub')?.children)).toEqual([])
   })
 
   it('排除目录可自定义', async () => {
@@ -129,6 +131,25 @@ describe('目录扫描', () => {
     })
     expect(result.truncated).toBe(true)
     expect(result.scannedFiles).toBe(1)
+  })
+
+  it('嵌套空目录也按层级展示（DECISIONS #125）', async () => {
+    await mkdir(join(root, 'Assets/Empty/Nested'), { recursive: true })
+    const result = await scanWorkspace([root], { settings: DEFAULT_WORKSPACE_SETTINGS })
+    const assets = findNode(result.roots[0].children, 'Assets')
+    const empty = findNode(assets?.children, 'Empty')
+    expect(empty?.type).toBe('dir')
+    expect(names(findNode(empty?.children, 'Nested')?.children)).toEqual([])
+  })
+
+  it('目录过多时截断并标记', async () => {
+    await mkdir(join(root, 'D1/S1'), { recursive: true })
+    await mkdir(join(root, 'D2/S2'), { recursive: true })
+    const result = await scanWorkspace([root], {
+      settings: DEFAULT_WORKSPACE_SETTINGS,
+      maxDirs: 2
+    })
+    expect(result.truncated).toBe(true)
   })
 
   it('不存在的根被跳过', async () => {
