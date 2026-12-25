@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collectDocFiles, renameResource, validateRename } from '../src/main/workspace/fileOps'
+import { collectDocFiles, renameResource, undoRenameResource, validateRename } from '../src/main/workspace/fileOps'
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -124,5 +124,67 @@ describe('renameResource 同步改写文档路径', () => {
     expect(result.ok).toBe(false)
     expect(result.message).toContain('目标已存在')
     expect(await readFile(doc, 'utf8')).toContain('Images/a.png')
+  })
+})
+
+describe('undoRenameResource 撤销移动 / 重命名（DECISIONS #124）', () => {
+  it('还原磁盘路径与快照文档内容', async () => {
+    const root = await tempProject()
+    await mkdir(join(root, 'Images'), { recursive: true })
+    await writeFile(join(root, 'Images/hero.png'), 'png')
+    const doc = join(root, 'doc.codingdoc')
+    const original = '<p>提到 Images/hero.png</p>\n<img path="Images/hero.png" />'
+    await writeFile(doc, original)
+
+    const renamed = await renameResource({
+      source: join(root, 'Images/hero.png'),
+      target: join(root, 'Images/main.png'),
+      roots: [root]
+    })
+    expect(renamed.ok).toBe(true)
+    expect(renamed.snapshots).toEqual([{ path: doc, content: original }])
+    expect(await readFile(doc, 'utf8')).toContain('Images/main.png')
+
+    const undone = await undoRenameResource({
+      source: renamed.source,
+      target: renamed.target,
+      snapshots: renamed.snapshots,
+      roots: [root]
+    })
+    expect(undone.ok).toBe(true)
+    expect(undone.updatedDocs).toEqual([doc])
+    expect((await stat(join(root, 'Images/hero.png'))).isFile()).toBe(true)
+    await expect(stat(join(root, 'Images/main.png'))).rejects.toThrow()
+    expect(await readFile(doc, 'utf8')).toBe(original)
+  })
+
+  it('旧路径已被占用时拒绝撤销，不覆盖任何文件', async () => {
+    const root = await tempProject()
+    await mkdir(join(root, 'Images'), { recursive: true })
+    await writeFile(join(root, 'Images/a.png'), 'a')
+    await writeFile(join(root, 'Images/b.png'), 'b')
+    const doc = join(root, 'doc.codingdoc')
+    await writeFile(doc, '<img path="Images/a.png" />')
+
+    const renamed = await renameResource({
+      source: join(root, 'Images/a.png'),
+      target: join(root, 'Images/c.png'),
+      roots: [root]
+    })
+    expect(renamed.ok).toBe(true)
+    // 撤销前旧路径又被重新创建
+    await writeFile(join(root, 'Images/a.png'), 'new-a')
+
+    const undone = await undoRenameResource({
+      source: renamed.source,
+      target: renamed.target,
+      snapshots: renamed.snapshots,
+      roots: [root]
+    })
+    expect(undone.ok).toBe(false)
+    expect(undone.message).toContain('目标已存在')
+    expect(await readFile(join(root, 'Images/a.png'), 'utf8')).toBe('new-a')
+    expect((await stat(join(root, 'Images/c.png'))).isFile()).toBe(true)
+    expect(await readFile(doc, 'utf8')).toContain('Images/c.png')
   })
 })

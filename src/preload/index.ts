@@ -54,6 +54,12 @@ const api: CodingDocApi = {
     ipcRenderer.invoke('workspace:tree', payload),
   renameResource: (payload: { source: string; target: string; roots: string[] }) =>
     ipcRenderer.invoke('workspace:rename-resource', payload),
+  undoRenameResource: (payload: {
+    source: string
+    target: string
+    snapshots: Array<{ path: string; content: string }>
+    roots: string[]
+  }) => ipcRenderer.invoke('workspace:undo-rename-resource', payload),
   pickMoveTarget: (source: string) => ipcRenderer.invoke('workspace:pick-move-target', source),
   isProjectRootFolder: (folder: string) => ipcRenderer.invoke('workspace:is-project-root-folder', folder),
   getWorkspaceSettings: () => ipcRenderer.invoke('workspace:settings:get'),

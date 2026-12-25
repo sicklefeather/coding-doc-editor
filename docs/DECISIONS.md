@@ -1054,3 +1054,14 @@
   5. `workspace` store 操作前先 `saveAll()`，成功后同步 `openedFolders` / `expandedDirs` / 标签 `tabId` / 文档与代码会话，并重载受影响的已打开文档，避免旧内存覆盖磁盘。
 - **原因**：桌面编辑器的文件树心智；且 `.codingdoc` 里所有资源路径相对项目根，文件挪动后不同步就会失效。
 - **影响**：只同步改写工作区项目根下的 `.codingdoc`；其它目录里的文档不受影响。顶层文件夹可重命名但禁止移动（避免项目根缓存与打开文件夹语义漂移）。新增 9 项路径重写纯函数 + 5 项主进程 fs 集成 + 6 项资源管理器 UI 测试。验证：typecheck 三端全绿、`npm test` 518/518、build 成功、`npm run e2e` 105/105。
+
+## 124. Ctrl+Z 撤销资源管理器移动 / 重命名
+
+- **问题**：#123 的移动 / 重命名直接改磁盘与文档文件，Ctrl+Z 只走文档会话的撤销栈，用户操作后按 Ctrl+Z 无法撤销。
+- **决定**：
+  1. `renameResource` 返回改写前文档快照 `snapshots`；新增 `undoRenameResource`（IPC `workspace:undo-rename-resource`）把文件移回旧路径并按快照原子还原文档内容，旧路径已被占用时拒绝、不覆盖。
+  2. `workspace` store 加会话级 `fileOpHistory`：操作成功入栈；`undoFileOp` 先 `saveAll()`，撤销成功后按反方向复用 `syncAfterPathChange` 同步标签 / 展开状态 / 打开文件夹并重载受影响文档。
+  3. `bindFileOpUndoShortcut` 在捕获阶段监听 Ctrl+Z：焦点在资源管理器等非编辑区时撤销文件操作；焦点在 `input` / `textarea` / `select` / `contenteditable` / Monaco 时让位给文档自身撤销栈。由 App 生命周期注册与解绑。
+  4. 资源管理器右键菜单加「撤销重命名 / 移动」项（栈空禁用）。
+- **原因**：文件操作与文档编辑是两套撤销域，需要按焦点分流；捕获阶段拦截可避免编辑模式下 DocumentView 的全局监听抢先处理。
+- **影响**：撤销栈仅会话级（不持久化，重启应用后清空）；若旧路径被重新占用或文档被外部改动，撤销会失败并提示，不静默覆盖。新增 2 项主进程撤销集成 + 3 项 UI/快捷键测试。验证：typecheck 三端全绿、`npm test` 523/523、build 成功、`npm run e2e` 105/105。

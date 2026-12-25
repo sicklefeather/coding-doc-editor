@@ -77,6 +77,12 @@ interface WorkspaceState {
   treeEditValue: string
   treeDrag: string | null
   treeDropTarget: string | null
+  /** 会话级文件移动 / 重命名撤销栈（DECISIONS #124） */
+  fileOpHistory: Array<{
+    source: string
+    target: string
+    snapshots: Array<{ path: string; content: string }>
+  }>
   jump: { docPath: string; start: number; line: number; token: number } | null
   toast: string
   busy: boolean
@@ -117,6 +123,7 @@ const state = reactive<WorkspaceState>({
   treeEditValue: '',
   treeDrag: null,
   treeDropTarget: null,
+  fileOpHistory: [],
   jump: null,
   toast: '',
   busy: false,
@@ -566,6 +573,19 @@ async function applyRename(source: string, target: string): Promise<boolean> {
     return false
   }
 
+  state.fileOpHistory.push({ source, target, snapshots: result.snapshots })
+  await syncAfterPathChange(source, target, result.updatedDocs)
+  const verb = samePath(parentDir(source), parentDir(target)) ? '重命名' : '移动'
+  state.toast = `已${verb}：${basename(target)}${result.updatedDocs.length ? `，同步更新 ${result.updatedDocs.length} 个文档` : ''}`
+  return true
+}
+
+/** 路径变化后同步工作区外形、已打开标签与被改写的文档内存态 */
+async function syncAfterPathChange(
+  source: string,
+  target: string,
+  updatedDocs: string[]
+): Promise<void> {
   const remap = (path: string) => remapPath(path, source, target)
   state.openedFolders = state.openedFolders.map((folder) => ({ ...folder, path: remap(folder.path) }))
   const expanded: Record<string, boolean> = {}
@@ -595,15 +615,56 @@ async function applyRename(source: string, target: string): Promise<boolean> {
     await session.primeRoot()
   }
   // 路径被同步改写的其它已打开文档：重载内存源码，避免旧内容覆盖磁盘
-  for (const docPath of result.updatedDocs) {
+  for (const docPath of updatedDocs) {
     if (movedDocs.some((item) => samePath(item.newPath, docPath))) continue
     await state.docs[pathKey(docPath)]?.loadContent()
   }
-
-  const verb = samePath(parentDir(source), parentDir(target)) ? '重命名' : '移动'
-  state.toast = `已${verb}：${basename(target)}${result.updatedDocs.length ? `，同步更新 ${result.updatedDocs.length} 个文档` : ''}`
   await refreshTree()
+}
+
+/** Ctrl+Z 撤销最近一次文件移动 / 重命名（DECISIONS #124） */
+async function undoFileOp(): Promise<boolean> {
+  const record = state.fileOpHistory[state.fileOpHistory.length - 1]
+  if (!record) {
+    state.toast = '没有可撤销的文件操作'
+    return false
+  }
+  if (!(await saveAll())) return false
+
+  const { roots } = computeRoots()
+  let result: Awaited<ReturnType<NonNullable<CodingDocApi['undoRenameResource']>>>
+  try {
+    result = await api().undoRenameResource({ ...record, roots })
+  } catch (error) {
+    state.toast = `撤销失败：${(error as Error).message}`
+    return false
+  }
+  if (!result.ok) {
+    state.toast = result.message ?? '撤销失败'
+    return false
+  }
+  state.fileOpHistory.pop()
+  await syncAfterPathChange(record.target, record.source, result.updatedDocs)
+  state.toast = `已撤销：${basename(record.source)}`
   return true
+}
+
+/** 注册 Ctrl+Z 撤销文件操作的全局监听，返回解绑函数（由 App 生命周期管理） */
+function bindFileOpUndoShortcut(): () => void {
+  // 捕获阶段：焦点在资源管理器等非编辑区时优先撤销文件操作；
+  // 编辑区（contenteditable / 输入框 / Monaco）仍交给文档自身的撤销栈
+  const handler = (event: KeyboardEvent) => {
+    if (state.fileOpHistory.length === 0) return
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+    if (event.key.toLowerCase() !== 'z') return
+    const el = event.target instanceof HTMLElement ? event.target : null
+    if (el?.closest('input, textarea, select, [contenteditable], .monaco-editor')) return
+    event.preventDefault()
+    event.stopPropagation()
+    void undoFileOp()
+  }
+  window.addEventListener('keydown', handler, true)
+  return () => window.removeEventListener('keydown', handler, true)
 }
 
 async function commitTreeRename(): Promise<boolean> {
@@ -906,6 +967,8 @@ export function useWorkspace() {
     setTreeDropTarget,
     endTreeDrag,
     moveTreePath,
+    undoFileOp,
+    bindFileOpUndoShortcut,
     jumpTo,
     setActiveHeading,
     toggleOutlineCollapse,

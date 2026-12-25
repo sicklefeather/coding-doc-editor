@@ -47,7 +47,7 @@ import {
 import { openExternal, readMarkdownFile } from './external/service'
 import { resourceInfo } from './external/resource'
 import { scanWorkspace } from './workspace/tree'
-import { renameResource } from './workspace/fileOps'
+import { renameResource, undoRenameResource } from './workspace/fileOps'
 
 export interface AppRuntimeState {
   isDirty: boolean
@@ -307,6 +307,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
   // 移动 / 重命名资源并同步改写文档路径（DECISIONS #123）
   ipcMain.handle('workspace:rename-resource', async (_event, payload) => {
     return renameResource({ ...payload, excludeDirs: readSettings().excludeDirs })
+  })
+
+  ipcMain.handle('workspace:undo-rename-resource', async (_event, payload) => {
+    return undoRenameResource(payload)
   })
 
   ipcMain.handle('workspace:pick-move-target', async (_event, source: string) => {

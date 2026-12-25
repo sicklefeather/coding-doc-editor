@@ -63,6 +63,7 @@ onMounted(async () => {
       void ws.handleIndexReady(root)
     })
   )
+  disposers.push(ws.bindFileOpUndoShortcut())
   await ws.init()
 })
 

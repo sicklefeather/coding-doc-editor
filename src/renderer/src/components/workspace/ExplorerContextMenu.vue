@@ -27,6 +27,11 @@ async function moveTo(): Promise<void> {
   await ws.moveTreePath(props.path, targetDir)
 }
 
+async function undo(): Promise<void> {
+  ws.closeTreeMenu()
+  await ws.undoFileOp()
+}
+
 function onOutside(event: MouseEvent): void {
   if (!(event.target as HTMLElement).closest('.resource-menu')) ws.closeTreeMenu()
 }
@@ -72,5 +77,12 @@ onBeforeUnmount(() => {
       :title="isRoot ? '顶层文件夹不能移动' : ''"
       @click="moveTo"
     >移动到…</button>
+    <div class="resource-menu-sep" />
+    <button
+      type="button"
+      data-action="explorer-undo"
+      :disabled="ws.state.fileOpHistory.length === 0"
+      @click="undo"
+    >撤销重命名 / 移动</button>
   </div>
 </template>

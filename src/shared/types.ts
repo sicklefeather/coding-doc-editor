@@ -469,6 +469,22 @@ export interface CodingDocApi {
     source: string
     target: string
     updatedDocs: string[]
+    snapshots: Array<{ path: string; content: string }>
+    errors: string[]
+    message?: string
+  }>
+  /** 撤销最近一次移动 / 重命名（DECISIONS #124） */
+  undoRenameResource(payload: {
+    source: string
+    target: string
+    snapshots: Array<{ path: string; content: string }>
+    roots: string[]
+  }): Promise<{
+    ok: boolean
+    source: string
+    target: string
+    updatedDocs: string[]
+    snapshots: Array<{ path: string; content: string }>
     errors: string[]
     message?: string
   }>

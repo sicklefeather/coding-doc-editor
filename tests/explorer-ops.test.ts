@@ -49,7 +49,7 @@ async function setup(options: FakeBridgeOptions = {}): Promise<{
   })
   const { default: App } = await import('@renderer/App.vue')
   const { useWorkspace } = await import('@renderer/stores/workspace')
-  const wrapper = mount(App)
+  const wrapper = mount(App, { attachTo: document.body })
   await flushPromises()
   await nextTick()
   const ws = useWorkspace()
@@ -58,6 +58,8 @@ async function setup(options: FakeBridgeOptions = {}): Promise<{
   ws.state.expandedDirs['c:/proj/images'] = true
   await flushPromises()
   await nextTick()
+  // 等资源管理器 250ms 防抖刷新跑完，避免上一测试的定时器干扰计数断言
+  await new Promise((r) => setTimeout(r, 300))
   return { wrapper, bridge, ws }
 }
 
@@ -197,6 +199,79 @@ describe('资源管理器重命名 / 移动（DECISIONS #123）', () => {
 
     expect(bridge.calls.some((c) => c.startsWith('renameResource:'))).toBe(true)
     expect(bridge.calls.filter((c) => c.startsWith('getWorkspaceTree:')).length).toBe(treeCallsBefore)
+    wrapper.unmount()
+  })
+})
+
+describe('Ctrl+Z 撤销文件操作（DECISIONS #124）', () => {
+  it('重命名后按 Ctrl+Z 撤销，并同步工作区路径', async () => {
+    const { wrapper, bridge, ws } = await setup({
+      renameResult: {
+        ok: true,
+        updatedDocs: [DOC],
+        snapshots: [{ path: DOC, content: '<img path="Images/hero.png" />' }]
+      },
+      undoResult: { ok: true, updatedDocs: [DOC] }
+    })
+    const row = wrapper.find(`[data-tree-path="${PROJ}/Images/hero.png"]`)
+    row.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }))
+    await nextTick()
+    await wrapper.find('[data-action="explorer-rename"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-action="tree-rename-input"]').setValue('main.png')
+    await wrapper.find('[data-action="tree-rename-input"]').trigger('keydown.enter')
+    await flushPromises()
+    expect(ws.state.fileOpHistory).toHaveLength(1)
+
+    // 焦点在资源管理器树行（非编辑区）按 Ctrl+Z
+    const treeRow = wrapper.find('[data-tree-path="C:/proj/Images/hero.png"]')
+    treeRow.element.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'z', ctrlKey: true, bubbles: true, cancelable: true
+    }))
+    await flushPromises()
+
+    expect(bridge.calls).toContain(`undoRenameResource:${PROJ}/Images/main.png->${PROJ}/Images/hero.png`)
+    expect(ws.state.fileOpHistory).toHaveLength(0)
+    expect(ws.state.toast).toContain('已撤销')
+    wrapper.unmount()
+  })
+
+  it('焦点在编辑区时 Ctrl+Z 让位给文档撤销，不撤销文件操作', async () => {
+    const { wrapper, bridge, ws } = await setup({
+      renameResult: { ok: true, updatedDocs: [], snapshots: [] },
+      undoResult: { ok: true, updatedDocs: [] }
+    })
+    const row = wrapper.find(`[data-tree-path="${PROJ}/Images/hero.png"]`)
+    row.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }))
+    await nextTick()
+    await wrapper.find('[data-action="explorer-rename"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-action="tree-rename-input"]').setValue('main.png')
+    await wrapper.find('[data-action="tree-rename-input"]').trigger('keydown.enter')
+    await flushPromises()
+    expect(ws.state.fileOpHistory).toHaveLength(1)
+
+    const editable = document.createElement('div')
+    editable.setAttribute('contenteditable', 'true')
+    document.body.appendChild(editable)
+    editable.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'z', ctrlKey: true, bubbles: true, cancelable: true
+    }))
+    await flushPromises()
+    expect(bridge.calls.some((c) => c.startsWith('undoRenameResource:'))).toBe(false)
+    expect(ws.state.fileOpHistory).toHaveLength(1)
+    editable.remove()
+    wrapper.unmount()
+  })
+
+  it('右键菜单有「撤销重命名 / 移动」，栈空时禁用', async () => {
+    const { wrapper } = await setup()
+    const row = wrapper.find(`[data-tree-path="${PROJ}/Images/hero.png"]`)
+    row.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }))
+    await nextTick()
+    const undoBtn = wrapper.find('[data-action="explorer-undo"]')
+    expect(undoBtn.exists()).toBe(true)
+    expect(undoBtn.attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 })

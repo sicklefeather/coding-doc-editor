@@ -49,7 +49,14 @@ export interface FakeBridgeOptions {
   openResult?: { ok: boolean; message?: string }
   markdownImport?: { ok: boolean; canceled?: boolean; text?: string; message?: string }
   /** 移动 / 重命名资源的结果（DECISIONS #123） */
-  renameResult?: { ok: boolean; message?: string; updatedDocs?: string[]; errors?: string[] }
+  renameResult?: {
+    ok: boolean
+    message?: string
+    updatedDocs?: string[]
+    snapshots?: Array<{ path: string; content: string }>
+    errors?: string[]
+  }
+  undoResult?: { ok: boolean; message?: string; updatedDocs?: string[]; errors?: string[] }
   /** 「移动到…」对话框选中的目标目录；null / 缺省表示取消 */
   moveTarget?: string | null
   /** 资源管理器目录树（不传时返回空树） */
@@ -236,6 +243,25 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
         source: payload.source,
         target: payload.target,
         updatedDocs: result.updatedDocs ?? [],
+        snapshots: result.snapshots ?? [],
+        errors: result.errors ?? [],
+        message: result.message
+      }
+    },
+    undoRenameResource: async (payload: {
+      source: string
+      target: string
+      snapshots: Array<{ path: string; content: string }>
+      roots: string[]
+    }) => {
+      calls.push(`undoRenameResource:${payload.target}->${payload.source}`)
+      const result = options.undoResult ?? { ok: true, updatedDocs: [], errors: [] }
+      return {
+        ok: result.ok,
+        source: payload.source,
+        target: payload.target,
+        updatedDocs: result.updatedDocs ?? [],
+        snapshots: [],
         errors: result.errors ?? [],
         message: result.message
       }

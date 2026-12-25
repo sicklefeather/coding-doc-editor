@@ -21,14 +21,30 @@ export interface RenameResourcePayload {
   excludeDirs?: string[]
 }
 
+export interface DocSnapshot {
+  path: string
+  content: string
+}
+
 export interface RenameResourceResult {
   ok: boolean
   source: string
   target: string
   /** 已同步改写的 .codingdoc 绝对路径 */
   updatedDocs: string[]
+  /** 改写前的文档内容快照，供 Ctrl+Z 撤销（DECISIONS #124） */
+  snapshots: DocSnapshot[]
   errors: string[]
   message?: string
+}
+
+export interface UndoRenamePayload {
+  /** 旧路径（撤销时移回这里） */
+  source: string
+  /** 新路径（撤销时从这里移走） */
+  target: string
+  snapshots: DocSnapshot[]
+  roots: string[]
 }
 
 /** 安全校验：返回错误说明，合法时返回 null */
@@ -125,7 +141,7 @@ async function moveOnDisk(source: string, target: string): Promise<void> {
 export async function renameResource(payload: RenameResourcePayload): Promise<RenameResourceResult> {
   const { source, target, roots } = payload
   const failure = (message: string): RenameResourceResult => ({
-    ok: false, source, target, updatedDocs: [], errors: [], message
+    ok: false, source, target, updatedDocs: [], snapshots: [], errors: [], message
   })
 
   const invalid = await validateRename(source, target)
@@ -139,6 +155,7 @@ export async function renameResource(payload: RenameResourcePayload): Promise<Re
 
   const mappings = buildPathMappings(source, target, roots)
   const updatedDocs: string[] = []
+  const snapshots: DocSnapshot[] = []
   const errors: string[] = []
   if (mappings.length) {
     const docs = await collectDocFiles(roots, payload.excludeDirs ?? [])
@@ -148,6 +165,7 @@ export async function renameResource(payload: RenameResourcePayload): Promise<Re
         const rewritten = rewriteDocPaths(content, mappings)
         if (!rewritten.changed) continue
         await writeTextFileAtomic(doc, rewritten.content)
+        snapshots.push({ path: doc, content })
         updatedDocs.push(doc)
       } catch (error) {
         errors.push(`${doc}：${(error as Error).message}`)
@@ -155,5 +173,34 @@ export async function renameResource(payload: RenameResourcePayload): Promise<Re
     }
   }
 
-  return { ok: true, source, target, updatedDocs, errors }
+  return { ok: true, source, target, updatedDocs, snapshots, errors }
+}
+
+/** 撤销最近一次移动 / 重命名：把 target 移回 source，并还原改写过的文档内容（DECISIONS #124） */
+export async function undoRenameResource(payload: UndoRenamePayload): Promise<RenameResourceResult> {
+  const { source, target, snapshots } = payload
+  const failure = (message: string): RenameResourceResult => ({
+    ok: false, source, target, updatedDocs: [], snapshots: [], errors: [], message
+  })
+
+  const invalid = await validateRename(target, source)
+  if (invalid) return failure(`无法撤销：${invalid}`)
+
+  try {
+    await moveOnDisk(target, source)
+  } catch (error) {
+    return failure(`撤销移动失败：${(error as Error).message}`)
+  }
+
+  const updatedDocs: string[] = []
+  const errors: string[] = []
+  for (const snap of snapshots) {
+    try {
+      await writeTextFileAtomic(snap.path, snap.content)
+      updatedDocs.push(snap.path)
+    } catch (error) {
+      errors.push(`${snap.path}：${(error as Error).message}`)
+    }
+  }
+  return { ok: true, source, target, updatedDocs, snapshots: [], errors }
 }
