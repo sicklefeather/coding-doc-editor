@@ -1,4 +1,5 @@
 /** 外部程序打开与 drawio 识别的共享数据（需求 8.1），纯逻辑、不碰 fs / shell */
+import { extensionOf } from './workspace/paths'
 
 export interface ExternalApp {
   id: string
@@ -107,7 +108,7 @@ export function kritaCandidates(env: NodeJS.ProcessEnv, extraDirs: string[] = []
   return [...out, ...extraCandidates(extraDirs, ['krita.exe'])]
 }
 
-export function detectKritaCommand(
+function detectKritaCommand(
   env: NodeJS.ProcessEnv,
   exists: (path: string) => boolean,
   extraDirs: string[] = []
@@ -125,12 +126,6 @@ export function detectBuiltinApps(
   return krita
     ? [{ id: KRITA_APP_ID, name: 'Krita', command: krita, args: '', extensions: KRITA_EXTENSIONS }]
     : []
-}
-
-export function extensionOf(path: string): string {
-  const name = path.split(/[\\/]/).pop() ?? ''
-  const dot = name.lastIndexOf('.')
-  return dot < 0 ? '' : name.slice(dot).toLowerCase()
 }
 
 /** 按扩展名匹配外部程序；同一扩展名可有多个，顺序即菜单顺序 */

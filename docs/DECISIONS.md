@@ -1210,3 +1210,18 @@
   3. 视口 `overflow: hidden` + `cursor: grab/grabbing`，支持 pointerdown/move/up 拖拽平移（`setPointerCapture` 包 try 以兼容合成事件），平移范围宽松限制防止把图片拖出视野；「适应」/「原始尺寸」重置 pan；双击在适应 ↔ 原始尺寸切换；窗口 resize 时若处于适应状态重算倍率，否则仅 clamp pan。
 - **原因**：中心缩放与拖拽平移是图片查看器的通用直觉；transform 方案不引发布局回流，放大后可直接拖到任意区域查看，不必依赖滚动条。
 - **影响**：改用语义变量与既有工具条，音视频预览不变；切图片 / 改路径重置视图。单测补中心缩放与拖拽断言，E2E 把原缩放断言升级为「放大前后中心不变 + 拖拽后中心按位移变化 + 适应后恢复居中」。验证：typecheck 全绿、`npm test` 545/545、build 成功、`npm run e2e` 117/117。
+
+## 0.1.5 决策速览（#130~#140 的最终形态）
+
+0.1.4 发布后按交付形态归并：
+
+- **工具栏去重**：移除右上角重复的项目根 chip 与「修改」按钮，项目根只在状态栏显示、修改走原生项目菜单。→ #130
+- **外部程序打开与免配置探测**：「使用 drawio 打开」传专用 `appId` 显式启动、绝不退回系统默认；设置窗口加「选择…」挑 exe、隐藏 `{path}` 参数列；保存前转纯对象避开 Vue Proxy 克隆坑；Krita 等内置程序通过所有本地盘浅层扫描免配置出现在「打开方式 ▸」。→ #131~#136
+- **保存与媒体预览**：`save()` 先 `reloadLinks()` 再清待写区、`MonacoEditor` 用 `executeEdits` 保光标；资源管理器点开图片 / 音视频走 `app://resource` 真实预览，图片支持围绕中心缩放与拖拽平移（100% 为原始像素）。→ #137~#140
+- **验证基线**：typecheck 三端全绿、`npm test` 545/545、`npm run e2e` 117/117。
+
+## 141. 升版 0.1.5
+
+- **决定**：`package.json` / `package-lock.json` 项目版本从 `0.1.4` 升到 `0.1.5`；README、需求文档、需求来源与取舍、功能设计文档的版本号与打包产物名（`CodingDoc-0.1.5-setup.exe`）同步。依赖版本不动。
+- **原因**：0.1.4 提交（2537673）后累积 #130~#140 一批小修，用户要求清理代码 / 注释、完善文档并升版。
+- **影响**：版本线仍属 `0.1.x`（功能小修，不新增需求线）；`0.2.x` 约定不变。代码清理：① `ipc.ts` 把 5 处重复的「有窗口挂父窗口、否则无父窗口」对话框调用收敛为 `dialogWindow` / `showOpen` / `showSave` / `showBox` / `pickPath`，`openFolder` 与 `app:choose-external-app` 复用 `pickPath`；② `shared/external.ts` 删除与 `shared/workspace/paths.ts` 重复的 `extensionOf`，改为复用后者；③ `main/external/service.ts` 把 drawio / Krita 内置探测与启动统一为 `program = configured ?? builtin`，合并找不到时的错误提示并修正 Krita 分支误显示 `draw.io`；④ `detectKritaCommand` 收回为模块内函数、精简新增文件的顶部注释。文档清理：README 补外部程序免配置探测与图片预览交互说明、需求来源与取舍补 #54~#58 并修正已过时的自定义主题描述、功能设计 12.2/13.3 同步。

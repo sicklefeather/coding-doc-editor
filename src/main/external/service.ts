@@ -28,25 +28,25 @@ export async function openExternal(payload: OpenExternalPayload): Promise<OpenEx
   const apps = appsForExtension(readExternalApps(), abs)
   const isDrawio = payload.appId === DRAWIO_APP_ID
   const isKrita = payload.appId === KRITA_APP_ID
-  const app = isDrawio
+  const configured = isDrawio
     ? apps.find((item) => /drawio/i.test(`${item.name} ${item.command}`))
     : payload.appId && payload.appId !== 'system'
       ? apps.find((item) => item.id === payload.appId)
       : undefined
-  // 内置程序（drawio / Krita）必须显式启动对应 exe：已配置的程序优先，否则探测常见安装路径；
-  // 找不到时明确提示配置，绝不退回 shell.openPath（否则会变成 Windows 图片查看器，DECISIONS #131/#135）
+  // 内置程序优先用已配置条目，否则探测本机安装路径；绝不退回 shell.openPath（DECISIONS #131/#135）
   const extraDirs = detectedInstallDirs()
-  const builtinApp = !app && isKrita
+  const builtin = !configured && isKrita
     ? detectBuiltinApps(process.env, existsSync, extraDirs).find((item) => item.id === KRITA_APP_ID)
-    : undefined
-  const detected = isDrawio && !app ? detectDrawioCommand(process.env, existsSync, extraDirs) : null
-  const command = app?.command ?? builtinApp?.command ?? detected
-  if (command) {
+    : !configured && isDrawio
+      ? { id: DRAWIO_APP_ID, name: 'draw.io', args: '', command: detectDrawioCommand(process.env, existsSync, extraDirs) ?? '' }
+      : undefined
+  const program = configured ?? builtin
+  if (program?.command) {
     try {
-      // shell:true 下 cmd 不会自动给含空格的可执行路径加引号（如 C:/Program Files/draw.io/...）
+      // shell:true 下含空格的可执行路径需手动加引号；args 为空时兜底 '{path}' 让文件路径也加引号
+      const command = program.command
       const exe = command.includes(' ') && !command.startsWith('"') ? `"${command}"` : command
-      // 参数为空时兜底为 '{path}'：让含空格的文件路径也被 renderArgs 加引号（DECISIONS #135）
-      const child = spawn(exe, renderArgs(app?.args || builtinApp?.args || '{path}', abs), {
+      const child = spawn(exe, renderArgs(program.args || '{path}', abs), {
         shell: true,
         detached: true,
         stdio: 'ignore',
@@ -55,19 +55,14 @@ export async function openExternal(payload: OpenExternalPayload): Promise<OpenEx
       child.unref()
       return { ok: true }
     } catch (error) {
-      return { ok: false, message: `启动 ${app?.name ?? builtinApp?.name ?? 'draw.io'} 失败：${(error as Error).message}` }
+      return { ok: false, message: `启动 ${program.name} 失败：${(error as Error).message}` }
     }
   }
-  if (isDrawio) {
+  if (isDrawio || isKrita) {
+    const name = isDrawio ? 'draw.io' : 'Krita'
     return {
       ok: false,
-      message: '未找到 draw.io，请在左下角「设置 → 外部程序」添加 drawio 并关联 .png / .svg'
-    }
-  }
-  if (isKrita) {
-    return {
-      ok: false,
-      message: '未找到 Krita，请在左下角「设置 → 外部程序」添加 Krita 并关联图片扩展名'
+      message: `未找到 ${name}，请在左下角「设置 → 外部程序」添加 ${name} 并关联${isDrawio ? ' .png / .svg' : '图片扩展名'}`
     }
   }
   try {

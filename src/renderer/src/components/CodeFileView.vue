@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 白名单代码 / 数据文件：Monaco 只读查看；图片 / 音视频走媒体预览（需求 4.8.2，DECISIONS #138/#139/#140） */
+/** 白名单代码 / 数据文件只读查看；图片 / 音视频走媒体预览（需求 4.8.2） */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { extensionOf } from '@shared/workspace/paths'
 import type { CodeFileState } from '@renderer/stores/workspace'

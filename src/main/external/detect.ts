@@ -1,8 +1,4 @@
-/**
- * 内置程序安装位置探测（DECISIONS #136）：枚举本机盘符并浅层扫描常见软件目录，
- * 使装在 D 盘等非系统盘的程序也能免配置出现在「打开方式」里。
- * 只碰 fs，不含业务判断；候选 exe 的拼装与匹配留在 @shared/external 的纯函数里。
- */
+/** 浅层扫描各本地盘的常见软件目录，找出内置程序安装位置（DECISIONS #136） */
 import { existsSync, readdirSync } from 'node:fs'
 
 const CONTAINER_NAMES = [

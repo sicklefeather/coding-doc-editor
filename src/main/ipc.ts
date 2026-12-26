@@ -77,36 +77,41 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
     if (win && !win.isDestroyed()) win.webContents.send('links:index-ready', root)
   })
 
-  const openFolder = async (parent: BrowserWindow | null, title: string, defaultPath?: string) => {
-    const options = {
-      title,
-      properties: ['openDirectory'] as const,
-      ...(defaultPath ? { defaultPath } : {})
-    }
-    const result =
-      parent && !parent.isDestroyed()
-        ? await dialog.showOpenDialog(parent, { ...options, properties: [...options.properties] })
-        : await dialog.showOpenDialog({ ...options, properties: [...options.properties] })
+  const dialogWindow = (): BrowserWindow | undefined => {
+    const win = getWindow()
+    return win && !win.isDestroyed() ? win : undefined
+  }
+  const showOpen = (options: Electron.OpenDialogOptions) => {
+    const win = dialogWindow()
+    return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)
+  }
+  const showSave = (options: Electron.SaveDialogOptions) => {
+    const win = dialogWindow()
+    return win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options)
+  }
+  const showBox = (options: Electron.MessageBoxOptions) => {
+    const win = dialogWindow()
+    return win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
+  }
+  const pickPath = async (options: Electron.OpenDialogOptions): Promise<string | null> => {
+    const result = await showOpen(options)
     if (result.canceled || result.filePaths.length === 0) return null
     return result.filePaths[0]
   }
+  const openFolder = (title: string, defaultPath?: string): Promise<string | null> =>
+    pickPath({ title, properties: ['openDirectory'], ...(defaultPath ? { defaultPath } : {}) })
 
   ipcMain.handle('app:new-doc', async (_event, explicitPath?: string): Promise<CreateDocumentResult> => {
     let target = explicitPath?.trim() ? explicitPath : undefined
 
     // 入口是菜单「文件 ▸ 新建文档…」：先让用户选目录 + 文件名，默认名「未命名.codingdoc」
     if (!target) {
-      const parent = getWindow()
-      const options = {
+      const result = await showSave({
         title: '新建 CodingDoc 文档',
         defaultPath: join(app.getPath('documents'), DEFAULT_DOC_NAME),
         filters: [{ name: 'CodingDoc 文档', extensions: ['codingdoc'] }],
-        properties: ['createDirectory' as const]
-      }
-      const result =
-        parent && !parent.isDestroyed()
-          ? await dialog.showSaveDialog(parent, options)
-          : await dialog.showSaveDialog(options)
+        properties: ['createDirectory']
+      })
       if (result.canceled || !result.filePath) return { ok: false, canceled: true }
       target = result.filePath
     }
@@ -114,9 +119,8 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
     return createDocumentAt(target, {
       // 目标已存在 → 覆盖前二次确认；选「取消」则整个新建流程中止
       confirmOverwrite: async (path: string) => {
-        const parent = getWindow()
-        const box = {
-          type: 'warning' as const,
+        const answer = await showBox({
+          type: 'warning',
           title: '文件已存在',
           message: '该文件已存在，确定要覆盖吗？',
           detail: `${path}\n\n覆盖会清空它原来的内容。`,
@@ -124,58 +128,39 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
           defaultId: 1,
           cancelId: 1,
           noLink: true
-        }
-        const answer =
-          parent && !parent.isDestroyed()
-            ? await dialog.showMessageBox(parent, box)
-            : await dialog.showMessageBox(box)
+        })
         return answer.response === 0
       }
     })
   })
 
   ipcMain.handle('app:choose-doc', async (): Promise<OpenDocumentResult | null> => {
-    const parent = getWindow()
-    const options = {
+    const path = await pickPath({
       title: '打开 CodingDoc 文档',
-      properties: ['openFile' as const],
+      properties: ['openFile'],
       filters: [
         { name: 'CodingDoc 文档', extensions: ['codingdoc'] },
         { name: '所有文件', extensions: ['*'] }
       ]
-    }
-    const result =
-      parent && !parent.isDestroyed()
-        ? await dialog.showOpenDialog(parent, options)
-        : await dialog.showOpenDialog(options)
-    if (result.canceled || result.filePaths.length === 0) return null
-    const path = result.filePaths[0]
+    })
+    if (!path) return null
     const file = await readTextFile(path)
     return { path, content: file.content, mtimeMs: file.mtimeMs }
   })
 
   /** 「打开文件夹」：目录选择对话框（需求 4.8.2） */
-  ipcMain.handle('app:choose-folder', async (): Promise<string | null> => {
-    return openFolder(getWindow(), '打开文件夹')
-  })
+  ipcMain.handle('app:choose-folder', () => openFolder('打开文件夹'))
 
-  /** 设置窗口「选择程序…」：挑外部可执行文件路径，免去手输（DECISIONS #132） */
-  ipcMain.handle('app:choose-external-app', async (): Promise<string | null> => {
-    const options: Electron.OpenDialogOptions = {
+  /** 设置窗口「选择程序…」：挑外部可执行文件（DECISIONS #132） */
+  ipcMain.handle('app:choose-external-app', () =>
+    pickPath({
       title: '选择外部程序',
       properties: ['openFile'],
       ...(process.platform === 'win32'
         ? { filters: [{ name: '可执行程序', extensions: ['exe', 'cmd', 'bat', 'com'] }] }
         : {})
-    }
-    const win = getWindow()
-    const result =
-      win && !win.isDestroyed()
-        ? await dialog.showOpenDialog(win, options)
-        : await dialog.showOpenDialog(options)
-    if (result.canceled || result.filePaths.length === 0) return null
-    return result.filePaths[0]
-  })
+    })
+  )
 
   ipcMain.handle('app:read-doc', async (_event, path: string): Promise<OpenDocumentResult> => {
     const file = await readTextFile(path)
@@ -223,11 +208,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
 
   ipcMain.handle('root:change', async (_event, docPath: string): Promise<RootState | null> => {
     const current = await rootService.resolve(docPath)
-    const picked = await openFolder(
-      getWindow(),
-      '修改项目根目录',
-      current.rootPath ?? undefined
-    )
+    const picked = await openFolder('修改项目根目录', current.rootPath ?? undefined)
     if (!picked) return null
     return rootService.confirm(docPath, picked, 'manual')
   })
