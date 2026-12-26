@@ -154,6 +154,20 @@ describe('打开后同步：mtime 变化（需求 8.1.5）', () => {
     expect(result.exists).toBe(false)
     expect(await readFile(join(root, 'Images', 'hero.png'), 'utf8').catch(() => null)).toBeNull()
   })
+
+  it('候选扩展名可按 base + 无后缀值反查真实图片（DECISIONS #148）', async () => {
+    await mkdir(join(root, 'Assets', 'Resources'), { recursive: true })
+    await writeFile(join(root, 'Assets', 'Resources', 'wood.png'), 'png', 'utf8')
+    const result = await resourceInfo({
+      projectRoot: root,
+      base: 'Assets/Resources',
+      value: 'wood',
+      extensions: ['png', 'jpg', 'webp']
+    })
+    expect(result.exists).toBe(true)
+    expect(result.url).toContain('app://resource/')
+    expect(result.url).toContain('Resources/wood.png')
+  })
 })
 
 describe('「使用 drawio 打开」显式启动 drawio（DECISIONS #131）', () => {

@@ -168,13 +168,13 @@ button {
 .read-scroll {
   flex: 1 1 auto;
   overflow: auto;
-  padding: 22px 24px 60px;
+  padding: 22px 24px;
 }
 
 .doc-paper {
   max-width: 900px;
   margin: 0 auto;
-  padding: 28px 40px 72px;
+  padding: 28px 40px;
   background: var(--cd-panel);
   border: 1px solid var(--cd-border);
   border-radius: 10px;
@@ -2073,8 +2073,7 @@ button {
 
 .dsl-lang select,
 .unlock-btn,
-.convert-btn,
-.add-row {
+.convert-btn {
   height: 22px;
   padding: 0 7px;
   border: 1px solid var(--cd-border-strong);
@@ -2086,8 +2085,7 @@ button {
 }
 
 .unlock-btn:hover,
-.convert-btn:hover,
-.add-row:hover {
+.convert-btn:hover {
   border-color: var(--cd-accent);
   color: var(--cd-accent);
 }
@@ -2166,6 +2164,7 @@ button {
 .data-table td {
   border: 1px solid var(--cd-border);
   padding: 4px 8px;
+  height: 32px;
   text-align: left;
   vertical-align: top;
 }
@@ -2264,6 +2263,85 @@ button {
   width: 0;
   height: 0;
   opacity: 0;
+}
+
+/* datatable 的 image 字段：单元格缩略图 + 路径 + 点击放大查看（DECISIONS #148） */
+.dt-image-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dt-image-cell input[type='text'] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 48px;
+}
+.dt-image-thumb {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--cd-border-strong);
+  border-radius: 3px;
+  background: var(--cd-surface-2);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.dt-image-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.dt-image-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cd-mono);
+  font-size: 11px;
+  color: var(--cd-text-soft);
+}
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.72);
+  cursor: zoom-out;
+}
+.image-lightbox img {
+  max-width: 90vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  cursor: default;
+}
+.image-lightbox-path {
+  color: #fff;
+  font-family: var(--cd-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+.image-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .script-block,
@@ -2540,6 +2618,7 @@ html[data-theme='dark'] .app-shell {
 .doc-paper table.doc-table-rich td {
   border: 1px solid var(--cd-border-strong);
   padding: 5px 9px;
+  height: 32px;
   vertical-align: top;
   text-align: left;
   min-width: 60px;
@@ -2618,6 +2697,48 @@ html[data-theme='dark'] .app-shell {
 /* 全屏时撤掉表格的圆角与宽度约束，铺满 */
 .rich-table-wrap.table-fullscreen table.doc-table-rich {
   border-radius: 0 0 6px 6px;
+}
+
+/* 普通表格与数据表格的行号：纯 CSS 伪元素，不写文档、不改变 DOM 单元格与右键列索引（DECISIONS #145） */
+.doc-paper table.doc-table-rich,
+.data-table {
+  counter-reset: cd-row;
+}
+.doc-paper table.doc-table-rich tr:has(td),
+.data-table tbody tr {
+  counter-increment: cd-row;
+}
+.doc-paper table.doc-table-rich tr > :first-child,
+.data-table tr > :first-child {
+  position: relative;
+  padding-left: 32px;
+}
+.doc-paper table.doc-table-rich tr > :first-child::before,
+.data-table tr > :first-child::before {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--cd-border);
+  background: var(--cd-surface-2);
+  color: var(--cd-text-muted);
+  font-family: var(--cd-mono);
+  font-size: 11px;
+  font-weight: 400;
+  pointer-events: none;
+  user-select: none;
+}
+.doc-paper table.doc-table-rich tr:has(th) > :first-child::before,
+.data-table thead th:first-child::before {
+  content: '#';
+}
+.doc-paper table.doc-table-rich tr:has(td) > :first-child::before,
+.data-table tbody td:first-child::before {
+  content: counter(cd-row);
 }
 
 /* 表格右键菜单（DECISIONS #94） */

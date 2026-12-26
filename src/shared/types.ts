@@ -388,6 +388,8 @@ export interface ResourceTarget {
   base?: string
   /** 字段值 / 标签 path */
   value: string
+  /** 候选扩展名（如 keepExt=false 时按图片扩展名反查真实文件） */
+  extensions?: string[]
 }
 
 export interface ResourceInfoResult {

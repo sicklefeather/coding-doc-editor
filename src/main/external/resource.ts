@@ -35,16 +35,33 @@ async function detectDrawio(abs: string, ext: string): Promise<boolean> {
   return false
 }
 
-export async function resourceInfo(target: ResourceTarget): Promise<ResourceInfoResult> {
-  let abs: string
-  try {
-    abs = locateResource(target)
-  } catch (error) {
-    return { exists: false, message: (error as Error).message }
+/** 字段值去掉扩展名（keepExt=false）时，按候选扩展名反查真实文件 */
+async function locateExisting(target: ResourceTarget): Promise<string | null> {
+  const candidates = [
+    (() => {
+      try { return locateResource(target) } catch { return null }
+    })()
+  ]
+  for (const ext of target.extensions ?? []) {
+    const suffix = ext.startsWith('.') ? ext : `.${ext}`
+    try {
+      candidates.push(locateResource({ ...target, value: `${target.value}${suffix}` }))
+    } catch { /* 跳过非法候选 */ }
   }
+  for (const abs of candidates) {
+    if (!abs) continue
+    try {
+      if ((await fs.stat(abs)).isFile()) return abs
+    } catch { /* 试下一个候选 */ }
+  }
+  return null
+}
+
+export async function resourceInfo(target: ResourceTarget): Promise<ResourceInfoResult> {
+  const abs = await locateExisting(target)
+  if (!abs) return { exists: false, message: '文件不存在' }
   try {
     const stat = await fs.stat(abs)
-    if (!stat.isFile()) return { exists: false, absolutePath: abs, message: '不是文件' }
     const isDrawio = await detectDrawio(abs, extname(abs).toLowerCase())
     return {
       exists: true,

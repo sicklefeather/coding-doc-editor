@@ -9,7 +9,7 @@ import DataTableContextMenu, { type DataTableAction } from './DataTableContextMe
 import type { DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
 import { isFillable, parseDsl, type DslField } from '@shared/doc/dsl'
-import { dataDefNames } from '@shared/doc/snippets'
+import { dataDefNames, MEDIA_PICK } from '@shared/doc/snippets'
 import {
   findDataDefElement,
   findDataTableElement,
@@ -39,7 +39,6 @@ const locked = computed(() => getAttr(props.node, 'locked') === '1')
 const unlocked = ref(false)
 const rowMenu = ref<{ x: number; y: number; rowIndex: number; colIndex: number; isNull: boolean } | null>(null)
 const exportPath = computed(() => getAttr(props.node, 'path') ?? '')
-const resourceFullPaths = ref<Record<string, string>>({})
 const editable = computed(
   () => session.editing.value && readwrite.value === 'rw' && (!locked.value || unlocked.value)
 )
@@ -58,10 +57,64 @@ const isLong = computed(() => table.value.rows.length > FOLD_THRESHOLD)
 const collapsed = ref(isLong.value)
 const fullscreen = ref(false)
 
-function onTableKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && fullscreen.value) fullscreen.value = false
-}
 const fieldByName = computed(() => new Map(fields.value.map((field) => [field.name, field])))
+const IMAGE_EXTENSIONS = MEDIA_PICK.img.extensions
+const previewUrls = ref<Record<string, string>>({})
+const previewPending = new Set<string>()
+const lightbox = ref<{ url: string; path: string } | null>(null)
+
+function imageKey(rowIndex: number, header: string): string {
+  const col = table.value.headers.indexOf(header)
+  const value = col < 0 ? '' : table.value.rows[rowIndex]?.[col] ?? ''
+  return `${props.node.start}:${rowIndex}:${header}:${value}`
+}
+
+function imageField(header: string): DslField | null {
+  const field = fieldByName.value.get(header)
+  return field?.baseType === 'image' ? field : null
+}
+
+/** 为 image 字段解析缩略图 URL；base + keepExt=false 时按图片扩展名反查（DECISIONS #148） */
+async function loadPreviews(): Promise<void> {
+  const root = session.state.rootPath
+  if (!root) return
+  const current = table.value
+  for (let rowIndex = 0; rowIndex < current.rows.length; rowIndex++) {
+    for (let colIndex = 0; colIndex < current.headers.length; colIndex++) {
+      const header = current.headers[colIndex]
+      const field = imageField(header)
+      const value = current.rows[rowIndex]?.[colIndex] ?? ''
+      if (!field || !value || isNullCell(rowIndex, colIndex)) continue
+      const key = imageKey(rowIndex, header)
+      if (previewUrls.value[key] !== undefined || previewPending.has(key)) continue
+      previewPending.add(key)
+      try {
+        const info = await window.codingdoc.resourceInfo({
+          projectRoot: root,
+          base: field.options['base'] ?? '',
+          value,
+          extensions: IMAGE_EXTENSIONS
+        })
+        if (info.exists && info.url) previewUrls.value[key] = info.url
+      } catch { /* 缩略图失败不影响路径编辑 */ }
+      finally { previewPending.delete(key) }
+    }
+  }
+}
+
+function openLightbox(url: string, path: string): void {
+  lightbox.value = { url, path }
+}
+
+function onTableKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return
+  if (lightbox.value) {
+    lightbox.value = null
+    event.stopPropagation()
+    return
+  }
+  if (fullscreen.value) fullscreen.value = false
+}
 
 const codeCandidates = ref<Record<string, { values: string[]; ok?: boolean; message?: string; pending?: boolean }>>({})
 const candidateLoaded = ref(false)
@@ -108,13 +161,18 @@ async function loadCodeSources(): Promise<void> {
 
 onMounted(() => {
   void loadCodeSources()
+  void loadPreviews()
   void session.refreshExportStale()
   stopIndexReady = window.codingdoc.onIndexReady(() => void loadCodeSources())
   document.addEventListener('keydown', onTableKeydown)
 })
 watch(() => session.state.rootResolved, (ready) => {
-  if (ready) void session.refreshExportStale()
+  if (ready) {
+    void session.refreshExportStale()
+    void loadPreviews()
+  }
 })
+watch([() => props.node.raw, () => session.state.rootPath], () => void loadPreviews())
 onBeforeUnmount(() => {
   stopIndexReady?.()
   document.removeEventListener('keydown', onTableKeydown)
@@ -244,7 +302,6 @@ async function pickResource(rowIndex: number, header: string, field: DslField): 
     keepExt: (field.options['keepExt'] ?? 'true') !== 'false'
   })
   if (!result.ok || result.canceled || !result.value) return
-  resourceFullPaths.value[`${rowIndex}:${header}`] = result.fullPath ?? ''
   if (result.warning) session.state.toast = result.warning
   setCell(rowIndex, header, result.value)
 }
@@ -341,16 +398,6 @@ async function onClassChange(event: Event): Promise<void> {
   await session.updateElementAttrs(props.node.start, { class: nextClass || null })
 }
 
-function addRow(): void {
-  if (!editable.value) return
-  const current = table.value
-  writeTable({
-    ...current,
-    rows: [...current.rows.map((row) => [...row]), current.headers.map(() => '')],
-    nullRows: [...current.nullRows.map((row) => [...row]), current.headers.map(() => false)]
-  })
-}
-
 /** 按 datadef 补齐缺少的列（DECISIONS #97）；数组 / 嵌套字段不在 expected 里，自然不会补 */
 function fillMissingFields(): void {
   if (!editable.value || issues.value.missing.length === 0) return
@@ -391,7 +438,6 @@ function fillMissingFields(): void {
       </button>
       <span v-if="locked" class="badge ro">已锁定</span>
       <span class="badge" :class="readwrite === 'rw' ? 'rw' : 'ro'">{{ readwrite === 'rw' ? '读写' : '只读' }}</span>
-      <button v-if="editable" class="add-row" @click="addRow">新增一行</button>
       <button class="table-fullscreen-btn" data-action="table-fullscreen" :title="fullscreen ? '退出全屏 (Esc)' : '全屏查看'" @click="fullscreen = !fullscreen">
         {{ fullscreen ? '退出全屏' : '全屏' }}
       </button>
@@ -427,6 +473,15 @@ function fillMissingFields(): void {
             >
               <template v-if="!editable">
                 <span v-if="isNullCell(rowIndex, colIndex)" class="null-cell">null</span>
+                <div v-else-if="imageField(header)" class="dt-image-cell">
+                  <button
+                    v-if="previewUrls[imageKey(rowIndex, header)]"
+                    type="button" class="dt-image-thumb" data-action="datatable-image-preview"
+                    :title="`放大查看 ${row[colIndex] ?? ''}`"
+                    @click="openLightbox(previewUrls[imageKey(rowIndex, header)], row[colIndex] ?? '')"
+                  ><img :src="previewUrls[imageKey(rowIndex, header)]" :alt="row[colIndex] ?? ''" /></button>
+                  <span class="dt-image-path">{{ row[colIndex] ?? '' }}</span>
+                </div>
                 <template v-else>{{ row[colIndex] ?? '' }}</template>
               </template>
               <template v-else-if="isNullCell(rowIndex, colIndex)">
@@ -460,6 +515,29 @@ function fillMissingFields(): void {
                     <option v-for="value in group.values" :key="value" :value="value" />
                   </optgroup>
                 </datalist>
+              </template>
+              <template v-else-if="imageField(header)">
+                <div class="dt-image-cell">
+                  <button
+                    v-if="previewUrls[imageKey(rowIndex, header)]"
+                    type="button" class="dt-image-thumb" data-action="datatable-image-preview"
+                    :title="`放大查看 ${row[colIndex] ?? ''}`"
+                    @click="openLightbox(previewUrls[imageKey(rowIndex, header)], row[colIndex] ?? '')"
+                  ><img :src="previewUrls[imageKey(rowIndex, header)]" :alt="row[colIndex] ?? ''" /></button>
+                  <input
+                    type="text"
+                    :value="row[colIndex] ?? ''"
+                    :placeholder="fieldFor(header).baseType"
+                    @change="setCell(rowIndex, header, ($event.target as HTMLInputElement).value)"
+                  />
+                  <label class="resource-pick">
+                    选择
+                    <input
+                      type="button"
+                      @click="pickResource(rowIndex, header, fieldFor(header))"
+                    />
+                  </label>
+                </div>
               </template>
               <template v-else-if="isResource(fieldFor(header))">
                 <input
@@ -500,5 +578,12 @@ function fillMissingFields(): void {
       @action="(action) => rowMenu && applyRowAction(action, rowMenu.rowIndex, rowMenu.colIndex)"
       @close="rowMenu = null"
     />
+    <Teleport to="body">
+      <div v-if="lightbox" class="image-lightbox" data-action="datatable-image-lightbox" @click="lightbox = null">
+        <button type="button" class="image-lightbox-close" @click.stop="lightbox = null">×</button>
+        <img :src="lightbox.url" :alt="lightbox.path" @click.stop />
+        <span class="image-lightbox-path">{{ lightbox.path }}</span>
+      </div>
+    </Teleport>
   </div>
 </template>

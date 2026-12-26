@@ -1256,3 +1256,33 @@
 - **决定**：`package.json` / `package-lock.json` 项目版本从 `0.1.5` 升到 `0.2.0`；新建 `docs/0.2/需求文档.md` 与 `docs/0.2/功能设计文档.md`，README 文档入口与产物名（`CodingDoc-0.2.0-setup.exe`）同步到 0.2 线；`docs/需求文档/` 与 `docs/功能设计文档.md` 头部标注「0.1 线已冻结于 tag `v0.1.5`」并不再随 0.2 改动。依赖版本不动。
 - **原因**：按 #78 版本线约定，0.2.x 的第一项较大功能变动（#142）落地时分叉新版本文档并升主次版本；0.1.5 已打 tag 定格为 0.1 最终版。
 - **影响**：0.2.x 后续改动只更新 `docs/0.2/`、README、待办事项与 DECISIONS；验证：typecheck 三端全绿、`npm test` 548/548、build 成功、`npm run e2e` 118/118。
+
+## 144. 移除 datatable 表头「新增一行」按钮
+
+- **决定**：删掉 `DataTableBlock.vue` 表头的「新增一行」按钮与 `addRow()`，以及 `styles.css` 的 `.add-row` / `.add-row:hover` 样式；新增行统一走单元格右键菜单的「上方插入行 / 下方插入行」（DECISIONS #142）。
+- **原因**：用户指出右键菜单已覆盖该功能，表头按钮冗余；与普通 `<table>` 在 #95 移除信息条行列按钮的处理一致。
+- **影响**：行操作唯一入口是右键菜单，底层 `DataTable` 改写逻辑不变。单测与真实 Electron E2E 各补一条断言确认表头无「新增一行」按钮。
+
+## 145. 普通表格与数据表格显示行号
+
+- **决定**：`styles.css` 用 CSS 计数器 `cd-row` + 首列 `::before` 伪元素给 `<table>`（`.doc-table-rich`）与 `<datatable>`（`.data-table`）显示行号栏——表头 `#`、数据行 1…N，左侧留 32px padding、24px 行号槽、分隔线与弱化文字色，随主题变量自适应。
+- **原因**：用户要求两类表格都显示行号；用伪元素而非新增 DOM 单元格，可保证不写进 `.codingdoc`、不污染 `data-node-start` 编辑锚点与序列化，也不改变右键菜单的行列索引。
+- **影响**：普通表格由 Vue 直接渲染 `table > tr`（无 tbody），故用 `tr:has(td)` 递增数据行、跳过 `<th>` 表头行；数据表格用 `tbody tr` 递增。真实 Electron E2E 断言表头 `#`、数据行 `counter(cd-row)`、`counter-increment`、行号槽宽度与左内边距。
+
+## 146. 统一文档上下页边距
+
+- **决定**：`.read-scroll` 由 `padding: 22px 24px 60px` 改为 `22px 24px`；`.doc-paper` 由 `padding: 28px 40px 72px` 改为 `28px 40px`。
+- **原因**：用户反馈文档底部边距明显大于顶部；两层容器原本就各自给了远大于上边距的下边距（合计上 50px / 下 132px，差 82px），属初始样式遗留，无功能意图。
+- **影响**：阅读 / 编辑模式的纸张上下留白一致（各 50px）；真实 Electron E2E 断言两层容器的 `paddingTop === paddingBottom`。
+
+## 147. 两类表格设置最小行高
+
+- **决定**：`.data-table th, .data-table td` 与 `.doc-paper table.doc-table-rich th, td` 统一加 `height: 32px`（table-cell 的 `height` 即最小行高，内容更多时自动撑开）。
+- **原因**：用户指出 `<datatable>` 与普通 `<table>` 空行在阅读模式很矮——`min-height` 对 table-cell 无效，原先只靠 padding，空单元格高度仅约 10px；编辑模式另有 `.doc-editable:empty { min-height: 1.6em }` 撑着，阅读模式没有。
+- **影响**：32px 与编辑模式 22px 输入框 + 上下 4px padding + 边框、以及普通表格单行文字高度对齐，编辑 / 阅读模式行高一致；真实 Electron E2E 在阅读模式清空单元格内容后断言两类表格高度均 ≥ 32px。
+
+## 148. datatable 的 image 字段显示缩略图与路径，点击放大查看
+
+- **决定**：`DataTableBlock` 对 `baseType === 'image'` 的单元格额外渲染缩略图（46×30，`object-fit: contain`）+ 路径（阅读模式纯文本、编辑模式可编辑输入框 + 「选择」按钮）；点缩略图弹出 `<Teleport to="body">` 灯箱显示原图与路径，点击遮罩 / 关闭按钮 / Esc 关闭（Esc 优先于全屏退出）；`video`/`audio`/`file`/`url` 仍保持原样。
+- **原因**：用户反馈 datadef 里声明了图片类型，但 datatable 单元格只有路径文本，看不到图也不便核对；放大查看沿用已有 `app://resource` 渲染链路，不把二进制写进文档。
+- **影响**：`ResourceTarget` 增加可选 `extensions`，`resourceInfo` 在精确路径不存在时按候选扩展名探测真实文件，解决 `keepExt=false` 去后缀值无法反查的问题；缩略图 URL 按「节点起点 + 行 + 列名 + 值」缓存，文档 / 项目根变化时增量刷新，加载失败静默降级为仅显示路径。顺手删掉 `DataTableBlock` 中只写不读的 `resourceFullPaths`。新增 1 项主进程单测、1 项 UI 单测与 1 项真实 Electron 断言。

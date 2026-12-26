@@ -195,10 +195,11 @@ describe('数据表与候选项（需求 6.3 / 6.5）', () => {
     expect(session.state.source).toContain('<cell>it1</cell>')
   })
 
-  it('datatable 右键行操作与 null 切换（DECISIONS #142）', async () => {
+  it('datatable 行操作统一在右键菜单，头部无「新增一行」按钮（DECISIONS #142/#144）', async () => {
     const { session } = prepare()
     const wrapper = mount(DocumentView, { props: { session } })
     await flushPromises()
+    expect(wrapper.find('.data-head .add-row').exists()).toBe(false)
     await wrapper.find('.data-table tbody td').trigger('contextmenu', { clientX: 100, clientY: 100 })
     await flushPromises()
     expect(wrapper.find('.datatable-context-menu').exists()).toBe(true)
@@ -227,5 +228,30 @@ describe('数据表与候选项（需求 6.3 / 6.5）', () => {
     expect(session.state.source).toContain('class="Drop"')
     expect(session.state.source).toContain('<cell>itemId</cell>')
     expect(session.state.source).toContain('<cell>count</cell>')
+  })
+
+  it('image 字段单元格显示缩略图与路径，点击放大查看（DECISIONS #148）', async () => {
+    const src = '<datadef name="Item" lang="c#">\nstring id;\nimage icon(base="Assets/Resources", keepExt=false);\n</datadef>\n' +
+      '<datatable class="Item" name="items" lang="c#" readwrite="rw">\n' +
+      '  <header>\n    <cell>id</cell>\n    <cell>icon</cell>\n  </header>\n' +
+      '  <row>\n    <cell>it_1</cell>\n    <cell>wood</cell>\n  </row>\n</datatable>'
+    for (const mode of ['edit', 'read'] as const) {
+      const { session, bridge } = prepare(src, mode)
+      const wrapper = mount(DocumentView, { props: { session } })
+      await flushPromises()
+      const thumb = wrapper.find('.dt-image-thumb')
+      expect(thumb.exists()).toBe(true)
+      expect(thumb.find('img').attributes('src')).toBeTruthy()
+      expect(bridge.calls).toContain('resourceInfo')
+      if (mode === 'read') expect(wrapper.find('.dt-image-path').text()).toBe('wood')
+      else expect(wrapper.find('.dt-image-cell input[type="text"]').attributes('value')).toBe('wood')
+      await thumb.trigger('click')
+      await flushPromises()
+      expect(document.body.querySelector('.image-lightbox img')).not.toBeNull()
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(document.body.querySelector('.image-lightbox')).toBeNull()
+      wrapper.unmount()
+    }
   })
 })

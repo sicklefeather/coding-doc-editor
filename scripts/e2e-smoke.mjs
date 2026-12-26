@@ -398,6 +398,23 @@ try {
     JSON.stringify(rootUi)
   )
 
+  const docMargins = JSON.parse(await wsCdp.evaluate(`(() => {
+    const scroll = document.querySelector('.read-scroll')
+    const paper = document.querySelector('.doc-paper')
+    const read = (el) => {
+      const cs = getComputedStyle(el)
+      return { top: cs.paddingTop, bottom: cs.paddingBottom }
+    }
+    return JSON.stringify({ scroll: scroll ? read(scroll) : null, paper: paper ? read(paper) : null })
+  })()`))
+  check(
+    '文档上下页边距对称（DECISIONS #146）',
+    docMargins.scroll && docMargins.paper &&
+      docMargins.scroll.top === docMargins.scroll.bottom &&
+      docMargins.paper.top === docMargins.paper.bottom,
+    JSON.stringify(docMargins)
+  )
+
   // 旧版已保存设置一次性补齐 .vs 与文档支持的媒体白名单（DECISIONS #128）
   const migratedSettings = JSON.parse(
     await wsCdp.evaluate('(async () => JSON.stringify(await window.codingdoc.getWorkspaceSettings()))()')
@@ -1776,21 +1793,31 @@ const s4Source =
   '// 物品结构\n' +
   'string id(control="combo", source="本Mod=data:items.id", allowCustom=true);\n' +
   'string name;\n' +
+  'image icon(base="Assets/Resources", keepExt=false);\n' +
   'List<int> ignores;\n' +
   '</datadef>\n' +
   '<datatable class="Item" name="items" lang="c#" readwrite="rw">\n' +
-  '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n' +
-  '  <row>\n    <cell>木剑</cell>\n    <cell>it_1</cell>\n  </row>\n' +
+  '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n    <cell>icon</cell>\n  </header>\n' +
+  '  <row>\n    <cell>木剑</cell>\n    <cell>it_1</cell>\n    <cell>wood</cell>\n  </row>\n' +
   '</datatable>\n' +
   '<datatable class="Item" name="lockedItems" lang="c#" readwrite="rw" locked="1">\n' +
   '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n' +
   '  <row>\n    <cell>盾牌</cell>\n    <cell>it_9</cell>\n  </row>\n' +
-  '</datatable>\n'
+  '</datatable>\n' +
+  '<table>\n<tr><th>方案</th><th>优点</th></tr>\n<tr><td>A</td><td>快</td></tr>\n<tr><td>B</td><td>稳</td></tr>\n</table>\n'
 let s4Child = null
 let s4Cdp = null
 
 try {
   await mkdir(join(s4Work, 'docs'), { recursive: true })
+  await mkdir(join(s4Work, 'Assets', 'Resources'), { recursive: true })
+  await writeFile(
+    join(s4Work, 'Assets', 'Resources', 'wood.png'),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAAAqElEQVR4nO3QAQkAIADAMBsZzeR2sIXCHTzA2Zhr60Lj+cEngQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnSrA3V/39imx+43AAAAAElFTkSuQmCC',
+      'base64'
+    )
+  )
   await writeFile(s4Doc, s4Source, 'utf8')
   const s4Key = (path) => resolve(path).toLowerCase()
   await writeFile(
@@ -1911,18 +1938,94 @@ try {
     return JSON.stringify({
       actions,
       nullCells: document.querySelectorAll('.data-table td.cell-null').length,
-      picker: document.querySelector('[data-action="datatable-class"]') !== null
+      picker: document.querySelector('[data-action="datatable-class"]') !== null,
+      addRowBtn: document.querySelectorAll('.data-head .add-row').length
     })
   })()`))
   const s4AfterNull = await readFile(s4Doc, 'utf8')
   check(
-    '阶段 4：datatable 行右键菜单、null 单元格与 datadef 切换（DECISIONS #142）',
+    '阶段 4：datatable 行右键菜单、null 单元格与 datadef 切换，头部无「新增一行」按钮（DECISIONS #142/#144）',
     dtMenu.actions.includes('insertRowAbove') && dtMenu.actions.includes('insertRowBelow') &&
       dtMenu.actions.includes('moveRowUp') && dtMenu.actions.includes('moveRowDown') &&
       dtMenu.actions.includes('removeRow') && dtMenu.actions.includes('removeTable') &&
       dtMenu.actions.includes('setNull') && dtMenu.nullCells > 0 && dtMenu.picker &&
+      dtMenu.addRowBtn === 0 &&
       s4AfterNull.includes('<cell null="1" />'),
     JSON.stringify(dtMenu)
+  )
+
+  const rowNums = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    const info = (el) => {
+      if (!el) return null
+      const cs = getComputedStyle(el, '::before')
+      return {
+        content: cs.content,
+        width: cs.width,
+        paddingLeft: getComputedStyle(el).paddingLeft,
+        increment: getComputedStyle(el.closest('tr')).counterIncrement
+      }
+    }
+    const dt = document.querySelector('.data-table')
+    const pt = document.querySelector('.doc-table-rich')
+    return JSON.stringify({
+      dtHead: info(dt?.querySelector('thead th:first-child')),
+      dtRows: [...(dt?.querySelectorAll('tbody tr') ?? [])].map((tr) => info(tr.querySelector('td:first-child'))),
+      ptHead: info(pt?.querySelector('tr:has(th) > :first-child')),
+      ptRows: [...(pt?.querySelectorAll('tr:has(td)') ?? [])].map((tr) => info(tr.querySelector(':first-child')))
+    })
+  })()`))
+  const rowOk = (rows) =>
+    rows.length > 0 && rows.every((r) =>
+      r.content === 'counter(cd-row)' && r.increment.includes('cd-row') &&
+      r.width === '24px' && r.paddingLeft === '32px'
+    )
+  check(
+    '普通表格与数据表格均显示行号（DECISIONS #145）',
+    rowNums.dtHead?.content === '"#"' && rowNums.ptHead?.content === '"#"' &&
+      rowOk(rowNums.dtRows) && rowOk(rowNums.ptRows) && rowNums.ptRows.length === 2,
+    JSON.stringify(rowNums)
+  )
+
+  const emptyRowHeights = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    document.querySelector('[data-mode="read"]')?.click()
+    await new Promise((r) => setTimeout(r, 400))
+    const measure = (cell) => {
+      if (!cell) return null
+      const saved = cell.innerHTML
+      cell.innerHTML = ''
+      const h = Math.round(cell.getBoundingClientRect().height)
+      cell.innerHTML = saved
+      return h
+    }
+    return JSON.stringify({
+      datatable: measure(document.querySelector('.data-table tbody td')),
+      plainTable: measure(document.querySelector('.doc-table-rich tr:has(td) td'))
+    })
+  })()`))
+  check(
+    '阅读模式空单元格仍有最小行高（DECISIONS #147）',
+    emptyRowHeights.datatable >= 32 && emptyRowHeights.plainTable >= 32,
+    JSON.stringify(emptyRowHeights)
+  )
+
+  const imagePreview = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    const path = document.querySelector('.data-table .dt-image-path')?.textContent ?? ''
+    const thumb = document.querySelector('.data-table .dt-image-thumb')
+    const src = thumb?.querySelector('img')?.getAttribute('src') ?? ''
+    thumb?.click()
+    await new Promise((r) => setTimeout(r, 250))
+    const boxImg = document.querySelector('.image-lightbox img')
+    const lightboxSrc = boxImg?.getAttribute('src') ?? ''
+    const natural = boxImg?.naturalWidth ?? 0
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await new Promise((r) => setTimeout(r, 200))
+    return JSON.stringify({ path, src, lightboxSrc, natural, closed: !document.querySelector('.image-lightbox') })
+  })()`))
+  check(
+    'datatable image 字段显示缩略图与路径，点击放大查看（DECISIONS #148）',
+    imagePreview.path === 'wood' && imagePreview.src.includes('app://resource/') &&
+      imagePreview.lightboxSrc === imagePreview.src && imagePreview.natural > 0 && imagePreview.closed,
+    JSON.stringify(imagePreview)
   )
 } catch (error) {
   check('阶段 4 E2E 执行未抛异常', false, error.message)
