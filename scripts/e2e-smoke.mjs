@@ -915,6 +915,39 @@ try {
     linkfileDoc.slice(linkfileDoc.indexOf('<linkfile'), linkfileDoc.indexOf('<linkfile') + 90)
   )
 
+  /* ---- 修复：linkfile 内编辑后 Ctrl+S 保存，光标不跳回顶行（DECISIONS #137） ---- */
+  const cursorSave = await (async () => {
+    await sleep(600)
+    const focused = await wsCdp.evaluate(`(async () => {
+      const ta = document.querySelector('.link-block .monaco-host textarea')
+      ta?.focus()
+      return document.activeElement === ta
+    })()`)
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, nativeVirtualKeyCode: 17, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35, nativeVirtualKeyCode: 35, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35, nativeVirtualKeyCode: 35, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, nativeVirtualKeyCode: 17 })
+    await sleep(150)
+    // 真实回车产生一处未保存修改（fileEdits）
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
+    await sleep(250)
+    const moved = await wsCdp.evaluate(`document.querySelector('.link-block .monaco-host .cursor')?.style.top ?? 'none'`)
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, nativeVirtualKeyCode: 17, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 's', code: 'KeyS', windowsVirtualKeyCode: 83, nativeVirtualKeyCode: 83, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 's', code: 'KeyS', windowsVirtualKeyCode: 83, nativeVirtualKeyCode: 83, modifiers: 2 })
+    await wsCdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, nativeVirtualKeyCode: 17 })
+    await sleep(1800)
+    const after = JSON.parse(await wsCdp.evaluate(`JSON.stringify({ top: document.querySelector('.link-block .monaco-host .cursor')?.style.top ?? 'none', active: document.activeElement?.tagName })`))
+    return { focused, moved, after }
+  })()
+  check(
+    '编辑模式：linkfile 内编辑后 Ctrl+S 保存，光标不复位到首行（DECISIONS #137）',
+    cursorSave.focused && cursorSave.moved !== '0px' && cursorSave.moved !== 'none' &&
+      cursorSave.after.top === cursorSave.moved && cursorSave.after.active === 'TEXTAREA',
+    JSON.stringify(cursorSave)
+  )
+
   const emptyBlock = JSON.parse(await wsCdp.evaluate(`(async () => {
     const caret = (el, offset) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)

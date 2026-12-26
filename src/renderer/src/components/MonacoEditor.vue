@@ -119,7 +119,19 @@ watch(
     if (!editor) return
     if (editor.getValue() === value) return
     applying = true
-    editor.setValue(value)
+    // setValue 会把光标复位到 (1,1)，保存 / 关联刷新同步值时打断输入；用整段替换保留光标与选区（DECISIONS #137）
+    const model = editor.getModel()
+    if (model && typeof editor.executeEdits === 'function') {
+      const selection = editor.getSelection()
+      editor.executeEdits('value-sync', [{
+        range: model.getFullModelRange(),
+        text: value,
+        forceMoveMarkers: true
+      }])
+      if (selection) editor.setSelection(selection)
+    } else {
+      editor.setValue(value)
+    }
     applying = false
   }
 )

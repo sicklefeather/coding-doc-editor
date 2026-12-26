@@ -1172,3 +1172,13 @@
 - **决定**：新增主进程 `src/main/external/detect.ts`：`localDriveRoots` 枚举 `C:`~`Z:` 中存在的盘，`findInstallDirs` 在各盘根与常见软件容器（`Program Files`、`Application`、`Apps`、`Software`、`Programs`、`Tools` 等）下浅层扫描名字含 `krita` / `drawio` 的一级目录（最多两层、不做全盘递归，进程内缓存一次）；结果作为 `extraDirs` 传给 `@shared/external` 的 `kritaCandidates` / `drawioCandidates` / `detectBuiltinApps`，拼出 `{dir}/bin/krita.exe`、`{dir}/krita.exe` 等候选。
 - **原因**：用户习惯把软件装在 D 盘自定义目录（和免安装版 drawio 一样），只扫 C 盘系统路径覆盖不到；浅层扫描可控且无需用户手填路径。
 - **影响**：`D:/Application/Krita/bin/krita.exe` 等 D 盘位置现在开箱即用，drawio 同样受益；单测用注入的 exists/list 隔离本机安装情况，不依赖特定机器。验证：typecheck 全绿、`npm test` 543/543、build 成功、`npm run e2e` 114/114（真实 Electron 探测到 D 盘 Krita）。
+
+## 137. 修复 linkfile 内 Ctrl+S 保存后光标复位到首行首列
+
+- **问题**：用户反馈光标在 linkfile 里按 `Ctrl+S` 保存后，光标跳到文件最顶行最左边。
+- **根因**：`DocSession.save()` 在 `applySync` 成功后先 `delete state.fileEdits[key]`，此时 `await reloadLinks()` 尚未执行、`state.links` 仍是旧内容；`LinkFileBlock.content = edit?.content ?? file?.content` 会短暂回退到旧内容，触发 `MonacoEditor` 的 `watch(() => props.modelValue)` 调 `editor.setValue(value)`——该 API 会把光标与选区复位到 `(1,1)`，随后 `reloadLinks` 读回新内容再复位一次。
+- **决定**：
+  1. `save()` 改为先 `await reloadLinks()` 刷新 `state.links`，再清理 `state.fieldEdits`/`fileEdits`/`codeEdits`，消除中间态内容回退；用 `linksReloaded` 标记避免同次保存重复装载关联。
+  2. `MonacoEditor.vue` 的值同步改用 `editor.executeEdits('value-sync', [{ range: model.getFullModelRange(), text: value, forceMoveMarkers: true }])` + 恢复原 `selection`，替代 `editor.setValue`（测试桩 `getModel()` 为 null 时仍走 setValue 兜底）。
+- **原因**：任何外部值同步都不应重置用户输入光标；`pruneEdits` 也依赖 links 刷新后再判断待写区，顺序调整更符合数据流。
+- **影响**：linkfile 内编辑后保存光标保持原位，源代码模式等共享 MonacoEditor 的场景同样受益。新增 1 项真实 Electron CDP 断言（linkfile 内回车产生未保存修改 → 真实 Ctrl+S → 校验 `.cursor` 位置与焦点 TEXTAREA 不变）。验证：typecheck 全绿、`npm test` 543/543、build 成功、`npm run e2e` 115/115。

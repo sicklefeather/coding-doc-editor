@@ -518,6 +518,7 @@ export function createDocSession(path: string): DocSession {
       if (saved.exportedFiles?.length) state.toast = `已保存并导出 ${saved.exportedFiles.join('、')}`
     }
 
+    let linksReloaded = false
     if (hasWrites && state.rootPath) {
       const fields = Object.values(state.fieldEdits).map((edit) => ({
         key: edit.key,
@@ -553,16 +554,19 @@ export function createDocSession(path: string): DocSession {
         files,
         codes
       })
+      if (!result.ok) state.problems = result.errors
+      // 先 reloadLinks 刷新 links，再清待写区：否则中间态会让 Monaco 的值回退到旧内容并重置光标到 1:1（DECISIONS #137）
+      await reloadLinks()
+      linksReloaded = true
       for (const item of result.items) {
         if (!item.ok) continue
         delete state.fieldEdits[item.key]
         delete state.fileEdits[item.key]
         delete state.codeEdits[item.key]
       }
-      if (!result.ok) state.problems = result.errors
     }
 
-    await reloadLinks()
+    if (!linksReloaded) await reloadLinks()
     await refreshExportStale()
     if (state.problems.length === 0) {
       state.toast = `已保存 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`
