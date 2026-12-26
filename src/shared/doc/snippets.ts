@@ -18,6 +18,17 @@ export const MEDIA_PICK: Record<MediaKind, { title: string; extensions: string[]
   video: { title: '选择视频', extensions: ['mp4', 'webm', 'ogv', 'mov', 'mkv'] }
 }
 
+/** 按扩展名判断文件是否为文档支持的媒体（用于资源管理器预览，DECISIONS #138） */
+export function mediaKindOf(path: string): MediaKind | null {
+  const dot = path.lastIndexOf('.')
+  if (dot < 0) return null
+  const ext = path.slice(dot + 1).toLowerCase()
+  for (const kind of ['img', 'audio', 'video'] as const) {
+    if (MEDIA_PICK[kind].extensions.includes(ext)) return kind
+  }
+  return null
+}
+
 /** 按选中的相对路径生成媒体骨架（DECISIONS #103） */
 export function mediaSnippetFor(kind: MediaKind, path: string): string {
   const p = escapeAttrValue(path.trim())

@@ -21,7 +21,8 @@ import {
   type SplitSide
 } from '@shared/workspace/layout'
 import { extractOutline, type OutlineItem } from '@shared/doc/outline'
-import { basename, isSubPathOrEqual, parentDir, samePath } from '@shared/workspace/paths'
+import { mediaKindOf, type MediaKind } from '@shared/doc/snippets'
+import { basename, isSubPathOrEqual, parentDir, relativePath, samePath } from '@shared/workspace/paths'
 import {
   DEFAULT_SIDEBAR,
   DEFAULT_WORKSPACE_SETTINGS,
@@ -42,6 +43,9 @@ export interface CodeFileState {
   content: string
   status: 'loading' | 'ready' | 'error'
   error: string
+  /** 媒体文件预览用；命中时 CodeFileView 不再以文本展示（DECISIONS #138） */
+  mediaKind?: MediaKind
+  url?: string
 }
 
 export type DropTarget =
@@ -174,17 +178,41 @@ function ensureDoc(path: string): DocSession {
   return session
 }
 
+/** 走主进程 app://resource 协议生成媒体预览 URL，不把二进制按 UTF-8 文本读进来 */
+async function mediaUrlFor(path: string): Promise<string> {
+  const { roots } = computeRoots()
+  const root =
+    roots.filter((item) => isSubPathOrEqual(path, item)).sort((a, b) => b.length - a.length)[0] ??
+    parentDir(path)
+  const value = relativePath(path, root) ?? basename(path)
+  const info = await api().resourceInfo({ projectRoot: root, value })
+  if (!info.exists || !info.url) throw new Error(info.message || '媒体文件不存在')
+  return info.url
+}
+
 async function ensureCode(path: string): Promise<CodeFileState> {
   const key = pathKey(path)
   const existing = state.code[key]
-  if (existing && existing.status !== 'error') return existing
+  if (existing && existing.status === 'ready') return existing
 
+  const mediaKind = mediaKindOf(path) ?? undefined
   state.code[key] = {
     path,
     name: baseName(path),
     content: '',
     status: 'loading',
-    error: ''
+    error: '',
+    mediaKind,
+    url: undefined
+  }
+  if (mediaKind) {
+    try {
+      const url = await mediaUrlFor(path)
+      state.code[key] = { ...state.code[key], url, status: 'ready' }
+    } catch (error) {
+      state.code[key] = { ...state.code[key], status: 'error', error: `读取失败：${(error as Error).message}` }
+    }
+    return state.code[key]
   }
   try {
     const file = await api().readDocument(path)
@@ -595,7 +623,10 @@ async function syncAfterPathChange(
     const next = remap(file.path)
     if (next === file.path) continue
     delete state.code[key]
-    state.code[pathKey(next)] = { ...file, path: next, name: basename(next) }
+    state.code[pathKey(next)] = {
+      ...file, path: next, name: basename(next),
+      url: undefined, status: 'loading'
+    }
   }
 
   const movedDocs: Array<{ oldPath: string; newPath: string; session: DocSession }> = []

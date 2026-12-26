@@ -134,6 +134,51 @@ describe('打开多个文档', () => {
     expect(ws.activeCode.value?.content).toContain('export class Player')
     expect(ws.outline.value).toEqual([])
   })
+
+  it('图片 / 音视频文件走媒体预览，不按 UTF-8 文本读取（DECISIONS #138）', async () => {
+    const { ws, bridge } = await freshWorkspace()
+    await ws.openPath('C:/proj/Assets/hero.png', 'code')
+    expect(ws.activeCode.value?.mediaKind).toBe('img')
+    expect(ws.activeCode.value?.url).toBeTruthy()
+    expect(ws.activeCode.value?.content).toBe('')
+    expect(bridge.calls).toContain('resourceInfo')
+    expect(bridge.calls).not.toContain('readDocument:C:/proj/Assets/hero.png')
+
+    const { default: CodeFileView } = await import('@renderer/components/CodeFileView.vue')
+    const wrapper = mount(CodeFileView, { props: { file: ws.activeCode.value! } })
+    await nextTick()
+    expect(wrapper.find('.media-preview img').attributes('src')).toBe(ws.activeCode.value?.url)
+    expect(wrapper.find('.code-view-body').exists()).toBe(false)
+    expect(wrapper.find('[data-action="zoom-in"]').exists()).toBe(true)
+    expect(wrapper.find('[data-action="zoom-out"]').exists()).toBe(true)
+    expect(wrapper.find('[data-action="zoom-fit"]').exists()).toBe(true)
+    expect(wrapper.find('[data-action="zoom-actual"]').exists()).toBe(true)
+
+    // 围绕图片中心缩放 + 拖拽平移（DECISIONS #140）
+    const img = wrapper.find('.media-preview img')
+    Object.defineProperty(img.element, 'naturalWidth', { value: 120, configurable: true })
+    Object.defineProperty(img.element, 'naturalHeight', { value: 80, configurable: true })
+    await img.trigger('load')
+    await nextTick()
+    expect(wrapper.find('.media-preview img').attributes('style')).toContain('scale(1)')
+    await wrapper.find('[data-action="zoom-in"]').trigger('click')
+    expect(wrapper.find('.media-preview img').attributes('style')).toContain('scale(1.25)')
+    expect(wrapper.find('.media-preview-percent').text()).toBe('125%')
+
+    const stage = wrapper.find('.media-preview-stage')
+    await stage.trigger('pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    await stage.trigger('pointermove', { pointerId: 1, clientX: 140, clientY: 120 })
+    await stage.trigger('pointerup', { pointerId: 1, clientX: 140, clientY: 120 })
+    const draggedStyle = wrapper.find('.media-preview img').attributes('style') ?? ''
+    expect(draggedStyle).toContain('calc(-50% + 40px)')
+    expect(draggedStyle).toContain('calc(-50% + 20px)')
+
+    await wrapper.find('[data-action="zoom-fit"]').trigger('click')
+    const fitStyle = wrapper.find('.media-preview img').attributes('style') ?? ''
+    expect(fitStyle).toContain('calc(-50% + 0px)')
+    expect(fitStyle).toContain('scale(1)')
+    wrapper.unmount()
+  })
 })
 
 describe('分屏与合并', () => {

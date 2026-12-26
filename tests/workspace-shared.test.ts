@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mediaKindOf } from '@shared/doc/snippets'
 import {
   globToRegExp,
   isExcludedDir,
@@ -170,5 +171,16 @@ describe('默认设置增量迁移（DECISIONS #128）', () => {
   it('已是当前版本则不重复追加', () => {
     const current = { ...DEFAULT_WORKSPACE_SETTINGS }
     expect(migrateWorkspaceSettings(current, SETTINGS_DEFAULTS_VERSION)).toEqual(current)
+  })
+})
+
+describe('媒体类型识别（DECISIONS #138）', () => {
+  it('按扩展名区分图片 / 音频 / 视频，大小写不敏感', () => {
+    expect(mediaKindOf('Assets/hero.PNG')).toBe('img')
+    expect(mediaKindOf('Assets/图.svg')).toBe('img')
+    expect(mediaKindOf('Audio/bgm.mp3')).toBe('audio')
+    expect(mediaKindOf('Video/demo.webm')).toBe('video')
+    expect(mediaKindOf('Scripts/Config.js')).toBeNull()
+    expect(mediaKindOf('README')).toBeNull()
   })
 })

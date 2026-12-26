@@ -1286,6 +1286,89 @@ button {
   padding: 10px;
 }
 
+/* 资源管理器点开图片 / 音视频：媒体预览而非文本（DECISIONS #138/#139） */
+.media-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--cd-surface-2);
+}
+
+.media-preview-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.media-preview-stage.dragging {
+  cursor: grabbing;
+}
+
+.media-preview-stage img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  cursor: inherit;
+  -webkit-user-drag: none;
+}
+
+.media-preview > video {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.media-preview > audio {
+  margin: auto;
+  width: min(480px, 100%);
+}
+
+.media-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--cd-border);
+  background: var(--cd-surface);
+  font-size: 12px;
+  color: var(--cd-text-soft);
+}
+
+.media-preview-bar button {
+  height: 24px;
+  min-width: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--cd-border-strong);
+  border-radius: 4px;
+  background: var(--cd-surface-2);
+  color: var(--cd-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.media-preview-bar button:hover {
+  background: var(--cd-surface-3);
+}
+
+.media-preview-percent {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- 设置窗口的字段（SettingsWindow.vue） ---------- */
 
 .settings-field {

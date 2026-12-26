@@ -307,7 +307,14 @@ try {
   await mkdir(join(work, '.vs'), { recursive: true })
   await writeFile(join(work, '.vs', 'Demo.suo'), 'x', 'utf8')
   await mkdir(join(work, 'Assets'), { recursive: true })
-  await writeFile(join(work, 'Assets', 'icon.png'), 'x', 'utf8')
+  // 合法 120×80 PNG，供媒体预览与缩放断言读取 naturalWidth（DECISIONS #138/#139）
+  await writeFile(
+    join(work, 'Assets', 'icon.png'),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAAAqElEQVR4nO3QAQkAIADAMBsZzeR2sIXCHTzA2Zhr60Lj+cEngQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnSrA3V/39imx+43AAAAAElFTkSuQmCC',
+      'base64'
+    )
+  )
 
   // 预置项目根缓存（等价于用户此前确认过），避免每次自动化都卡在确认弹窗
   const cacheKey = (path) => resolve(path).toLowerCase()
@@ -415,6 +422,75 @@ try {
     return JSON.stringify([...document.querySelectorAll('.tree-row .label')].map((n) => n.textContent))
   })()`))
   check('展开 Assets 能看到 icon.png', assetChildren.includes('icon.png'), JSON.stringify(assetChildren))
+
+  // 点击资源管理器里的图片：应为图片预览而非纯文本（DECISIONS #138），验完关掉以免改变后续标签数
+  const imageTab = JSON.parse(await wsCdp.evaluate(`(async () => {
+    const row = [...document.querySelectorAll('.tree-row')].find(
+      (r) => (r.querySelector('.label')?.textContent ?? '') === 'icon.png'
+    )
+    row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 700))
+    const img = document.querySelector('.code-view .media-preview img')
+    if (img && !img.complete) await new Promise((r) => img.addEventListener('load', r, { once: true }))
+    await new Promise((r) => setTimeout(r, 150))
+    const centerOf = (el) => {
+      if (!el) return { x: 0, y: 0, w: 0 }
+      const r = el.getBoundingClientRect()
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), w: Math.round(r.width) }
+    }
+    const before = centerOf(img)
+    document.querySelector('[data-action="zoom-in"]')?.click()
+    await new Promise((r) => setTimeout(r, 150))
+    const zoomed = centerOf(img)
+    const zoomedPct = document.querySelector('.media-preview-percent')?.textContent ?? ''
+    const stage = document.querySelector('.media-preview-stage')
+    stage?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 300, clientY: 200 }))
+    stage?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, button: 0, clientX: 360, clientY: 230 }))
+    stage?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, button: 0, clientX: 360, clientY: 230 }))
+    await new Promise((r) => setTimeout(r, 150))
+    const dragged = centerOf(img)
+    document.querySelector('[data-action="zoom-fit"]')?.click()
+    await new Promise((r) => setTimeout(r, 150))
+    const fit = centerOf(img)
+    const result = {
+      clicked: Boolean(row),
+      hasImg: Boolean(img),
+      src: img?.getAttribute('src') ?? '',
+      monaco: document.querySelectorAll('.code-view .monaco-host').length,
+      badge: document.querySelector('.code-view-head .badge')?.textContent ?? '',
+      zoomBar: Boolean(document.querySelector('.media-preview-bar')),
+      before,
+      zoomed,
+      dragged,
+      fit,
+      zoomedPct,
+      naturalW: img?.naturalWidth ?? 0,
+      naturalH: img?.naturalHeight ?? 0,
+      imgStyle: img?.getAttribute('style') ?? ''
+    }
+    document.querySelector('.tab.active .tab-close')?.click()
+    await new Promise((r) => setTimeout(r, 300))
+    return JSON.stringify(result)
+  })()`))
+  check(
+    '资源管理器点开图片显示图片预览，不以文本方式展示（DECISIONS #138）',
+    imageTab.clicked && imageTab.hasImg && imageTab.src.includes('app://resource/') &&
+      imageTab.monaco === 0 && imageTab.badge.includes('媒体预览'),
+    JSON.stringify(imageTab)
+  )
+  check(
+    '图片预览围绕中心缩放、可拖拽平移并回到适应（DECISIONS #139/#140）',
+    imageTab.zoomBar && imageTab.before.w > 0 && imageTab.zoomed.w > imageTab.before.w &&
+      Math.abs(imageTab.zoomed.x - imageTab.before.x) <= 1 &&
+      Math.abs(imageTab.zoomed.y - imageTab.before.y) <= 1 &&
+      imageTab.zoomedPct.endsWith('%') &&
+      imageTab.dragged.x - imageTab.zoomed.x >= 50 &&
+      imageTab.dragged.y - imageTab.zoomed.y >= 20 &&
+      imageTab.fit.w === imageTab.before.w &&
+      Math.abs(imageTab.fit.x - imageTab.before.x) <= 1 &&
+      Math.abs(imageTab.fit.y - imageTab.before.y) <= 1,
+    JSON.stringify(imageTab)
+  )
 
   // 拖第二个标签到右边缘 → 分屏
   const dragResult = await wsCdp.evaluate(`(async () => {

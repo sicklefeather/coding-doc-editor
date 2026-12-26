@@ -1182,3 +1182,31 @@
   2. `MonacoEditor.vue` 的值同步改用 `editor.executeEdits('value-sync', [{ range: model.getFullModelRange(), text: value, forceMoveMarkers: true }])` + 恢复原 `selection`，替代 `editor.setValue`（测试桩 `getModel()` 为 null 时仍走 setValue 兜底）。
 - **原因**：任何外部值同步都不应重置用户输入光标；`pruneEdits` 也依赖 links 刷新后再判断待写区，顺序调整更符合数据流。
 - **影响**：linkfile 内编辑后保存光标保持原位，源代码模式等共享 MonacoEditor 的场景同样受益。新增 1 项真实 Electron CDP 断言（linkfile 内回车产生未保存修改 → 真实 Ctrl+S → 校验 `.cursor` 位置与焦点 TEXTAREA 不变）。验证：typecheck 全绿、`npm test` 543/543、build 成功、`npm run e2e` 115/115。
+
+## 138. 资源管理器点开图片 / 音视频改为媒体预览
+
+- **问题**：用户点资源管理器里的图片，标签页用 Monaco 以 UTF-8 文本方式展示二进制内容，不合理。
+- **决定**：
+  1. `@shared/doc/snippets.ts` 新增 `mediaKindOf(path)`（按 `MEDIA_PICK` 扩展名识别 `img`/`audio`/`video`，单一来源）；
+  2. `CodeFileState` 增加 `mediaKind` / `url`；`ensureCode` 命中媒体时不再调 `readDocument` 读文本，而是从工作区已知根中取最长包含路径的根算相对路径，调 `resourceInfo` 得到 `app://resource/<base64url root>/<rel>#v=mtime` 预览 URL；重命名 / 移动后清空 `url` 并置 `loading` 以便刷新；
+  3. `CodeFileView` 对媒体渲染 `<img>` / `<video controls>` / `<audio controls>`（居中自适应），其它文件仍走 Monaco 只读；头部徽标显示「媒体预览」；
+  4. `src/main/index.ts` 的 `MIME_TYPES` 补齐 `MEDIA_PICK` 全部扩展名（jpeg/webp/bmp/avif、wav/ogg/m4a/aac/flac、ogv/mov/mkv）。
+- **原因**：复用已有的 `app://resource` 协议与 mtime 版本参数，不新增 IPC、不让渲染进程碰 `file://`、不把二进制按文本解码。
+- **影响**：资源管理器点开图片/音视频得到真实预览，代码文件行为不变。新增 2 项单测 + 1 项真实 Electron 断言。验证：typecheck 全绿、`npm test` 545/545、build 成功、`npm run e2e` 116/116。
+
+## 139. 图片预览支持缩放
+
+- **问题**：用户要求「预览图片的时候可以缩放」。
+- **决定**：`CodeFileView` 图片预览底部加缩放工具条：`−` / 百分比 / `＋` / 「适应」/「原始尺寸」；支持滚轮缩放与双击在「适应 ↔ 原始尺寸」间切换；缩放倍率相对「适应窗口宽度」（按容器宽高与图片原始尺寸算），超出部分在预览区内滚动，窗口 resize 时重算；切文件重置倍率。
+- **原因**：用「适应宽度 × 倍率」设置 img 宽度而非 CSS `transform: scale()`，滚动区域与图片实际尺寸一致，放大后可正常拖滚查看细节。
+- **影响**：图片预览可放大到 800%、缩小到 10%；音视频预览不变。新增 1 项真实 Electron 断言（点击放大后宽度变大、点适应恢复）。验证：typecheck 全绿、`npm test` 545/545、build 成功、`npm run e2e` 117/117。
+
+## 140. 图片预览改为围绕中心缩放并支持拖拽平移
+
+- **问题**：用户指出 #139 的缩放不对——「缩放一般不都是基于图片的中心位置缩放吗，而且还可以拖拽移动图片的位置，不然放大后图片超出屏幕我就没法看了」。#139 用「适应宽度 × 倍率」改 img width，放大后靠滚动条查看，且缩放锚点是左上角而非图片中心。
+- **决定**：`CodeFileView` 图片预览改为绝对居中 + CSS transform 方案：
+  1. 图片以原始尺寸绝对定位在视口中心（`left/top: 50%`），`transform: translate(calc(-50% + panX), calc(-50% + panY)) scale(scale)`，`transform-origin: center center`。该组合下缩放锚点始终是图片中心，pan 只改变中心位置；
+  2. `scale` 直接表示相对原始像素的倍率（100% = 原始尺寸），「适应」按视口宽高与图片尺寸算 `fitScale`（小图不放大超过 100%）、「原始尺寸」固定 100%、范围 10%~800%；滚轮与按钮只改 `scale` 不动 `pan`；
+  3. 视口 `overflow: hidden` + `cursor: grab/grabbing`，支持 pointerdown/move/up 拖拽平移（`setPointerCapture` 包 try 以兼容合成事件），平移范围宽松限制防止把图片拖出视野；「适应」/「原始尺寸」重置 pan；双击在适应 ↔ 原始尺寸切换；窗口 resize 时若处于适应状态重算倍率，否则仅 clamp pan。
+- **原因**：中心缩放与拖拽平移是图片查看器的通用直觉；transform 方案不引发布局回流，放大后可直接拖到任意区域查看，不必依赖滚动条。
+- **影响**：改用语义变量与既有工具条，音视频预览不变；切图片 / 改路径重置视图。单测补中心缩放与拖拽断言，E2E 把原缩放断言升级为「放大前后中心不变 + 拖拽后中心按位移变化 + 适应后恢复居中」。验证：typecheck 全绿、`npm test` 545/545、build 成功、`npm run e2e` 117/117。
