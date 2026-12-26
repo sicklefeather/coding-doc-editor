@@ -15,6 +15,7 @@ import {
 } from '@shared/code/csIndex'
 import { findCsType, parseCsFile } from '@shared/code/cs'
 import { locateJsClass, locateJsField, parseJsModule, type JsMember } from '@shared/code/js'
+import { isJsLang } from '@shared/doc/links'
 import { unquoteLiteral } from '@shared/code/literal'
 import { rewriteLiteral } from '@shared/sync/rewrite'
 import type { LiteralInfo } from '@shared/code/literal'
@@ -298,24 +299,24 @@ async function loadCodeLink(
   request: LinkRequest,
   projectRoot: string
 ): Promise<LinkResult> {
-  if (request.lang === 'js') {
+  if (isJsLang(request.lang)) {
     if (request.tag !== 'linkclass') {
       return errorResult(
         request.key,
         'bad-attributes',
-        `JS 没有 struct / enum：<${request.tag}> 仅用于 C#（需求 4.6.1）`
+        `JS/TS 没有 struct / enum：<${request.tag}> 仅用于 C#（需求 4.6.1）`
       )
     }
     if (!request.path) {
       return errorResult(
         request.key,
         'bad-attributes',
-        '<linkclass> 在 JS 下缺少 path 属性',
-        '需求 4.6.1：JS 用 path + name，path 必填'
+        '<linkclass> 在 JS/TS 下缺少 path 属性',
+        '需求 4.6.1：JS/TS 用 path + name，path 必填'
       )
     }
     if (!request.name) {
-      return errorResult(request.key, 'bad-attributes', '<linkclass> 缺少 name 属性', 'JS 写导出名；导出默认类写 default')
+      return errorResult(request.key, 'bad-attributes', '<linkclass> 缺少 name 属性', 'JS/TS 写导出名；导出默认类写 default')
     }
     const abs = resolveInProject(projectRoot, request.path)
     if (!abs) {
@@ -333,7 +334,7 @@ async function loadCodeLink(
         request.key,
         'symbol-not-found',
         `找不到导出的类：${request.name}`,
-        'JS 用 path 定位文件、name 定位导出名；export default 写 name="default"（需求 4.6.1）'
+        'JS/TS 用 path 定位文件、name 定位导出名；export default 写 name="default"（需求 4.6.1）'
       )
     }
     return {
@@ -342,7 +343,7 @@ async function loadCodeLink(
       ok: true,
       code: file.content.slice(located.start, located.end),
       symbolKind: 'class',
-      lang: 'js',
+      lang: request.lang,
       mtimeMs: file.mtimeMs,
       resolvedPath: abs,
       resolvedName: located.name
@@ -350,7 +351,7 @@ async function loadCodeLink(
   }
 
   if (request.lang !== 'c#') {
-    return errorResult(request.key, 'bad-attributes', `<${request.tag}> 缺少合法的 lang 属性`, 'lang 只能是 js 或 c#')
+    return errorResult(request.key, 'bad-attributes', `<${request.tag}> 缺少合法的 lang 属性`, 'lang 只能是 js / ts / c#')
   }
   if (!request.name) {
     return errorResult(request.key, 'bad-attributes', `<${request.tag}> 缺少 name 属性`, 'C# 写类型全限定名，如 MyProject.Player')
@@ -410,11 +411,11 @@ async function loadFieldLink(request: LinkRequest, projectRoot: string): Promise
       request.key,
       'bad-attributes',
       '<linkfield> 缺少 name 属性',
-      'C# 写全限定名（如 MyProject.GameConfig.MaxHp）；JS 写导出对象名.成员名'
+      'C# 写全限定名（如 MyProject.GameConfig.MaxHp）；JS/TS 写导出对象名.成员名'
     )
   }
   if (!request.lang) {
-    return errorResult(request.key, 'bad-attributes', '<linkfield> 缺少 lang 属性', 'lang 只能是 js 或 c#')
+    return errorResult(request.key, 'bad-attributes', '<linkfield> 缺少 lang 属性', 'lang 只能是 js / ts / c#')
   }
 
   if (request.lang === 'c#') {
@@ -464,9 +465,9 @@ async function loadFieldLink(request: LinkRequest, projectRoot: string): Promise
     })
   }
 
-  // JS：path + name（需求 4.6.1）
+  // JS / TS：path + name（需求 4.6.1 / DECISIONS #153）
   if (!request.path) {
-    return errorResult(request.key, 'bad-attributes', 'JS 关联必须写 path 属性', '需求 4.6.1：JS 用 path 定位模块文件，path 必填')
+    return errorResult(request.key, 'bad-attributes', 'JS/TS 关联必须写 path 属性', '需求 4.6.1：用 path 定位模块文件，path 必填')
   }
   const abs = resolveInProject(projectRoot, request.path)
   if (!abs) {
@@ -485,14 +486,15 @@ async function loadFieldLink(request: LinkRequest, projectRoot: string): Promise
       request.key,
       'symbol-not-found',
       `找不到导出符号：${request.name}`,
-      'JS 的 name 是「导出对象名.成员名」，也支持直接写 export const 的名字'
+      'JS/TS 的 name 是「导出对象名.成员名」，也支持直接写 export const 的名字'
     )
   }
   return literalToResult(request, {
     resolvedPath: abs,
     resolvedName: located.owner,
     mtimeMs: file.mtimeMs,
-    literal: located.literal
+    literal: located.literal,
+    declaredType: located.declaredType
   })
 }
 
@@ -564,13 +566,13 @@ export async function applySync(payload: ApplyPayload): Promise<ApplyResult> {
         fail(op.key, 'type-invalid', `代码块不能为空：${op.name}`)
         continue
       }
-      if (op.lang === 'js') {
+      if (isJsLang(op.lang)) {
         if (op.symbolKind !== 'class') {
-          fail(op.key, 'kind-mismatch', `JS 没有 ${op.symbolKind}：${op.name}`)
+          fail(op.key, 'kind-mismatch', `JS/TS 没有 ${op.symbolKind}：${op.name}`)
           continue
         }
         if (!op.path) {
-          fail(op.key, 'io-error', `JS 关联缺少 path：${op.name}`)
+          fail(op.key, 'io-error', `JS/TS 关联缺少 path：${op.name}`)
           continue
         }
         const abs = resolveInProject(root, op.path)
@@ -672,7 +674,7 @@ export async function applySync(payload: ApplyPayload): Promise<ApplyResult> {
       }
 
       if (!op.path) {
-        fail(op.key, 'io-error', `JS 关联缺少 path：${op.name}`)
+        fail(op.key, 'io-error', `JS/TS 关联缺少 path：${op.name}`)
         continue
       }
       const abs = resolveInProject(root, op.path)

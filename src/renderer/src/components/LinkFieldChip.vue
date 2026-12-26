@@ -65,10 +65,13 @@ const KIND_LABELS: Record<LiteralKind, string> = {
   expression: 'expression（只读）'
 }
 
-/** C# 显示源码里的声明类型；JS 显示按输入推导的类型（需求 5.9.1） */
+const isTs = computed(() => lang.value === 'ts')
+
+/** C# 显示源码声明类型；TS 优先显示声明注解、无注解时按输入推导；JS 按输入推导（需求 5.9.1 / DECISIONS #153） */
 const typeLabel = computed(() => {
   if (scanPending.value || edit.value?.error) return '—'
   if (isCsharp.value) return field.value?.declaredType ?? '—'
+  if (isTs.value && field.value?.declaredType) return field.value.declaredType
   const kind = edit.value?.literalKind ?? field.value?.literalKind
   return kind ? KIND_LABELS[kind] : '—'
 })
@@ -76,7 +79,7 @@ const typeLabel = computed(() => {
 const typeNote = computed(() => {
   if (scanPending.value) return '解析中'
   if (edit.value?.error) return '输入不合法'
-  return isCsharp.value ? '源码声明类型' : '按输入推导'
+  return isCsharp.value ? '源码声明类型' : isTs.value && field.value?.declaredType ? 'TS 声明注解' : '按输入推导'
 })
 
 const displayName = computed(
@@ -238,6 +241,7 @@ function onReadwrite(event: Event): void {
           >
             <option value="">（未指定）</option>
             <option value="js">js</option>
+            <option value="ts">ts</option>
             <option value="c#">c#</option>
           </select>
           <span v-else class="card-static">{{ lang || '—' }}</span>

@@ -190,49 +190,63 @@ async function mediaUrlFor(path: string): Promise<string> {
   return info.url
 }
 
-async function ensureCode(path: string): Promise<CodeFileState> {
+/** 强制重读同一路径时只采纳最后一次请求的结果，避免并发刷新互相覆盖 */
+const codeReadSeq: Record<string, number> = {}
+
+async function ensureCode(path: string, force = false): Promise<CodeFileState> {
   const key = pathKey(path)
   const existing = state.code[key]
-  if (existing && existing.status === 'ready') return existing
+  if (!force && existing?.status === 'ready') return existing
 
+  const seq = (codeReadSeq[key] ?? 0) + 1
+  codeReadSeq[key] = seq
   const mediaKind = mediaKindOf(path) ?? undefined
-  state.code[key] = {
-    path,
-    name: baseName(path),
-    content: '',
-    status: 'loading',
-    error: '',
-    mediaKind,
-    url: undefined
-  }
-  if (mediaKind) {
-    try {
-      const url = await mediaUrlFor(path)
-      state.code[key] = { ...state.code[key], url, status: 'ready' }
-    } catch (error) {
-      state.code[key] = { ...state.code[key], status: 'error', error: `读取失败：${(error as Error).message}` }
-    }
-    return state.code[key]
-  }
-  try {
-    const file = await api().readDocument(path)
-    state.code[key] = {
-      path,
-      name: baseName(path),
-      content: file.content,
-      status: 'ready',
-      error: ''
-    }
-  } catch (error) {
+  if (!existing) {
     state.code[key] = {
       path,
       name: baseName(path),
       content: '',
-      status: 'error',
-      error: `读取失败：${(error as Error).message}`
+      status: 'loading',
+      error: '',
+      mediaKind,
+      url: undefined
     }
   }
-  return state.code[key]
+  // 已有 ready 内容时保持原状态后台重读，避免切标签 / 聚焦时闪「读取中…」
+  const commit = (next: CodeFileState): CodeFileState => {
+    if (codeReadSeq[key] !== seq) return state.code[key]
+    if (
+      existing?.status === 'ready' &&
+      existing.content === next.content &&
+      existing.url === next.url &&
+      next.status === 'ready'
+    ) return existing
+    state.code[key] = next
+    return next
+  }
+  const make = (extra: Partial<CodeFileState>): CodeFileState => ({
+    path, name: baseName(path), content: '', status: 'loading', error: '', mediaKind, url: undefined, ...extra
+  })
+  if (mediaKind) {
+    try {
+      const url = await mediaUrlFor(path)
+      return commit(make({ status: 'ready', url }))
+    } catch (error) {
+      return commit(make({ status: 'error', error: `读取失败：${(error as Error).message}`, url: existing?.url }))
+    }
+  }
+  try {
+    const file = await api().readDocument(path)
+    return commit(make({ content: file.content, status: 'ready', url: existing?.url }))
+  } catch (error) {
+    return commit(make({ status: 'error', error: `读取失败：${(error as Error).message}`, url: existing?.url }))
+  }
+}
+
+/** 强制重读所有已打开的代码 / 媒体标签：窗口重新聚焦与文档保存写回后调用 */
+async function refreshCodeTabs(): Promise<void> {
+  const paths = Object.values(state.code).map((item) => item.path)
+  await Promise.all(paths.map((path) => ensureCode(path, true)))
 }
 
 /* ------------------------------- 标签与组 ------------------------------- */
@@ -256,7 +270,7 @@ async function ensureTabLoaded(tab: TabRef | null): Promise<void> {
     else await session.ensureLinks()
     return
   }
-  await ensureCode(tab.path)
+  await ensureCode(tab.path, true)
 }
 
 async function openPath(path: string, kind: 'doc' | 'code' = 'doc'): Promise<void> {
@@ -348,7 +362,9 @@ async function saveActive(): Promise<boolean> {
   if (!session) return false
   state.busy = true
   try {
-    return await session.save()
+    const ok = await session.save()
+    await refreshCodeTabs()
+    return ok
   } finally {
     state.busy = false
   }
@@ -361,6 +377,7 @@ async function saveAll(): Promise<boolean> {
     for (const session of dirtyDocs.value) {
       if (!(await session.save())) ok = false
     }
+    await refreshCodeTabs()
     return ok
   } finally {
     state.busy = false
@@ -985,6 +1002,7 @@ export function useWorkspace() {
     isDirExpanded,
     toggleDir,
     refreshTree,
+    refreshCodeTabs,
     updateSettings,
     openTreeMenu,
     closeTreeMenu,

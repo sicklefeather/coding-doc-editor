@@ -11,6 +11,7 @@ const language = computed(() => {
   const ext = extensionOf(props.file.path).replace('.', '')
   if (ext === 'cs') return 'csharp'
   if (ext === 'js') return 'javascript'
+  if (ext === 'ts') return 'typescript'
   if (ext === 'json') return 'json'
   return 'plaintext'
 })

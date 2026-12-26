@@ -207,6 +207,6 @@ describe('新建落盘（任务书 6.1）', () => {
 
     const parsed = parseDocument(await readFile(result.path, 'utf8'))
     expect(parsed.diagnostics.filter((item) => item.severity === 'error')).toEqual([])
-    expect(collectLinkRequests(parsed).length).toBe(2)
+    expect(collectLinkRequests(parsed).length).toBe(3)
   })
 })

@@ -938,6 +938,10 @@ button {
   background: #c9a227;
 }
 
+.file-mark.ts {
+  background: #3178c6;
+}
+
 .file-mark.cs {
   background: #7b61ff;
 }

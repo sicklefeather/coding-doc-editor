@@ -123,11 +123,11 @@ watch(
     const model = editor.getModel()
     if (model && typeof editor.executeEdits === 'function') {
       const selection = editor.getSelection()
-      editor.executeEdits('value-sync', [{
-        range: model.getFullModelRange(),
-        text: value,
-        forceMoveMarkers: true
-      }])
+      const edit = { range: model.getFullModelRange(), text: value, forceMoveMarkers: true }
+      // readOnly 编辑器（CodeFileView）里 executeEdits 直接返回 false，改走 model 层
+      if (!editor.executeEdits('value-sync', [edit]) && typeof model.applyEdits === 'function') {
+        model.applyEdits([edit])
+      }
       if (selection) editor.setSelection(selection)
     } else {
       editor.setValue(value)

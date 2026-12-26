@@ -420,8 +420,8 @@ try {
     await wsCdp.evaluate('(async () => JSON.stringify(await window.codingdoc.getWorkspaceSettings()))()')
   )
   check(
-    '旧设置自动补齐 .vs 与媒体白名单',
-    migratedSettings.excludeDirs.includes('.vs') &&
+    '旧设置自动补齐 .vs、媒体白名单与 *.ts（DECISIONS #128/#153）',
+    migratedSettings.excludeDirs.includes('.vs') && migratedSettings.includeGlobs.includes('*.ts') &&
       ['png', 'mp3', 'mp4'].every((ext) => migratedSettings.includeGlobs.includes(`*.${ext}`)),
     JSON.stringify(migratedSettings)
   )
@@ -1787,8 +1787,11 @@ const S4_PORT = 9336
 const s4Work = await mkdtemp(join(tmpdir(), 'codingdoc-e2e4-'))
 const s4UserData = await mkdtemp(join(tmpdir(), 'codingdoc-e2e4-ud-'))
 const s4Doc = join(s4Work, 'docs', 'items.codingdoc')
+const TS_SOURCE = 'export const MaxHp: number = 100;\n'
 const s4Source =
   '<h1>数据</h1>\n' +
+  '<p>TS 常量：<linkfield readwrite="rw" path="Scripts/Config.ts" name="MaxHp" lang="ts" /></p>\n' +
+  '<linkfile readwrite="rw" path="Scripts/Config.ts" lang="ts" />\n' +
   '<datadef name="Item" lang="c#">\n' +
   '// 物品结构\n' +
   'string id(control="combo", source="本Mod=data:items.id", allowCustom=true);\n' +
@@ -1811,7 +1814,9 @@ let s4Cdp = null
 
 try {
   await mkdir(join(s4Work, 'docs'), { recursive: true })
+  await mkdir(join(s4Work, 'Scripts'), { recursive: true })
   await mkdir(join(s4Work, 'Assets', 'Resources'), { recursive: true })
+  await writeFile(join(s4Work, 'Scripts', 'Config.ts'), TS_SOURCE, 'utf8')
   await writeFile(
     join(s4Work, 'Assets', 'Resources', 'wood.png'),
     Buffer.from(
@@ -1897,6 +1902,30 @@ try {
       pickButton[0].whiteSpace === 'nowrap' && pickButton[0].nestedInputs === 0 &&
       pickButton[0].width >= 24,
     JSON.stringify(pickButton)
+  )
+
+  const tsSupport = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    const row = [...document.querySelectorAll('.tree-row')].find((r) => (r.querySelector('.label')?.textContent ?? '') === 'Scripts')
+    row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 400))
+    const tsVisible = [...document.querySelectorAll('.tree-row .label')].some((n) => n.textContent === 'Config.ts')
+    const wrap = document.querySelector('.link-chip-wrap')
+    wrap?.dispatchEvent(new MouseEvent('mouseenter'))
+    await new Promise((r) => setTimeout(r, 350))
+    const card = document.querySelector('.link-chip-card')
+    const labels = card ? [...card.querySelectorAll('.card-grid dt')].map((n) => n.textContent.trim()) : []
+    const dds = card ? [...card.querySelectorAll('.card-grid dd')].map((n) => n.textContent.trim()) : []
+    const typeValue = dds[labels.indexOf('类型')]
+    const langOptions = card ? [...card.querySelectorAll('.card-grid select')].flatMap((s) => [...s.options].map((o) => o.value)) : []
+    const fileLangOptions = [...document.querySelectorAll('.linkfile-lang option')].map((o) => o.value)
+    return JSON.stringify({ tsVisible, labels, typeValue, langOptions, fileLangOptions })
+  })()`))
+  check(
+    'TS 白名单迁移、linkfield lang="ts" 声明类型显示与 lang 下拉（DECISIONS #153）',
+    tsSupport.tsVisible && tsSupport.typeValue.includes('number') &&
+      tsSupport.typeValue.includes('TS 声明注解') &&
+      tsSupport.langOptions.includes('ts') && tsSupport.fileLangOptions.includes('ts'),
+    JSON.stringify(tsSupport)
   )
 
   const edited = JSON.parse(await s4Cdp.evaluate(`(async () => {
@@ -2071,6 +2100,23 @@ try {
       labelHeaders[1].text.includes('id') && labelHeaders[1].text.includes('string') &&
       labelHeaders.every((h) => h.title === null),
     JSON.stringify(labelHeaders)
+  )
+
+  const tsWrite = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    const input = document.querySelector('.link-chip-wrap input.chip-input')
+    if (!input) return JSON.stringify({ found: false })
+    input.value = '128'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 300))
+    document.querySelector('[data-action="save"]')?.click()
+    await new Promise((r) => setTimeout(r, 1200))
+    return JSON.stringify({ found: true, value: input.value })
+  })()`))
+  const tsSource = await readFile(join(s4Work, 'Scripts', 'Config.ts'), 'utf8')
+  check(
+    'linkfield lang="ts" 写回保留类型注解与其余字节（DECISIONS #153）',
+    tsWrite.found && tsSource === 'export const MaxHp: number = 128;\n',
+    JSON.stringify(tsWrite) + ' | ' + tsSource
   )
 
   const optionReadCell = JSON.parse(await s4Cdp.evaluate(`(async () => {
@@ -2750,6 +2796,72 @@ try {
     '阶段 8：阅读模式媒体仍展示且只读',
     s8Read.media === 1 && s8Read.editable === 0 && s8Read.openButtons === 0,
     JSON.stringify(s8Read)
+  )
+
+  /* ---- 代码文件标签自动刷新：外部改盘 / 聚焦 / 切标签（DECISIONS #154） ---- */
+  const s8JsPath = join(s8Work, 'Scripts', 'Config.js')
+  await mkdir(join(s8Work, 'Scripts'), { recursive: true })
+  await writeFile(s8JsPath, 'export const MaxHp = 100\n', 'utf8')
+  const s8OpenCode = JSON.parse(await s8Cdp.evaluate(`(async () => {
+    // 点当前已激活的活动栏会折叠侧边栏，先判断是否已展开
+    const explorerBtn = document.querySelector('[data-activity="explorer"]')
+    if (!explorerBtn?.classList.contains('active')) explorerBtn?.click()
+    await new Promise((r) => setTimeout(r, 300))
+    document.querySelector('[data-action="refresh-tree"]')?.click()
+    await new Promise((r) => setTimeout(r, 500))
+    const scripts = [...document.querySelectorAll('.tree-row')].find(
+      (r) => (r.querySelector('.label')?.textContent ?? '') === 'Scripts'
+    )
+    scripts?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 400))
+    const row = [...document.querySelectorAll('.tree-row')].find(
+      (r) => (r.querySelector('.label')?.textContent ?? '') === 'Config.js'
+    )
+    row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 700))
+    return JSON.stringify({
+      clicked: Boolean(row),
+      text: document.querySelector('.code-view .monaco-host .view-lines')?.textContent ?? ''
+    })
+  })()`))
+  check(
+    '资源管理器打开 .js 代码标签读到初始内容',
+    s8OpenCode.clicked && s8OpenCode.text.includes('100'),
+    JSON.stringify(s8OpenCode)
+  )
+
+  const waitCodeText = async (expected, tries = 15) => {
+    let text = ''
+    for (let i = 0; i < tries; i++) {
+      text = await s8Cdp.evaluate(`document.querySelector('.code-view .monaco-host .view-lines')?.textContent ?? ''`)
+      if (text.includes(expected)) return text
+      await sleep(200)
+    }
+    return text
+  }
+
+  await writeFile(s8JsPath, 'export const MaxHp = 200\n', 'utf8')
+  await s8Cdp.evaluate(`window.dispatchEvent(new Event('focus'))`)
+  const s8FocusCode = await waitCodeText('200')
+  check(
+    '外部修改后重新聚焦窗口自动刷新代码标签（DECISIONS #154）',
+    s8FocusCode.includes('200'),
+    String(s8FocusCode)
+  )
+
+  await writeFile(s8JsPath, 'export const MaxHp = 300\n', 'utf8')
+  await s8Cdp.evaluate(`(async () => {
+    const docTab = [...document.querySelectorAll('.tab')].find((t) => (t.querySelector('.tab-name')?.textContent ?? '').includes('media.codingdoc'))
+    docTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 300))
+    const codeTab = [...document.querySelectorAll('.tab')].find((t) => (t.querySelector('.tab-name')?.textContent ?? '').includes('Config.js'))
+    codeTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })()`)
+  const s8SwitchCode = await waitCodeText('300')
+  check(
+    '切走再切回代码标签读取磁盘最新内容（DECISIONS #154）',
+    s8SwitchCode.includes('300'),
+    String(s8SwitchCode)
   )
 } catch (error) {
   check('阶段 8 E2E 执行未抛异常', false, error.message)

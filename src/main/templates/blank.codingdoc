@@ -8,15 +8,16 @@
 
 <linkfield readwrite="rw" name="MyProject.GameConfig.MaxHp" lang="c#" />
 
-<p>JS 用 path + 导出名定位，path 相对项目根目录。把 path 和 name 换成你自己的模块与成员，例如 Scripts/Config.js 里的 Config.MaxHp：</p>
+<p>JS / TS 用 path + 导出名定位，path 相对项目根目录（.ts 写 lang="ts"，兼容类型注解与 as const）。把 path 和 name 换成你自己的模块与成员，例如 Scripts/Config.js 里的 Config.MaxHp：</p>
 
 <linkfield readwrite="rw" path="Scripts/Config.js" name="Config.MaxHp" lang="js" />
+<linkfield readwrite="rw" path="Scripts/Config.ts" name="MaxHp" lang="ts" />
 
 <p>上面的符号只是占位示例，打开后提示「找不到符号」属正常，改成你自己的即可；把 readwrite 从 rw 改成 r 就是只读。</p>
 
 <h2>二、定义数据结构（datadef）</h2>
 
-<p>字段声明写在 datadef 里，每行一条：类型 + 字段名 + 选项 + 行尾注释。类型按 lang 裁剪——C# 有 int / long / float / double / decimal，JS 只有 number。</p>
+<p>字段声明写在 datadef 里，每行一条：类型 + 字段名 + 选项 + 行尾注释。类型按 lang 裁剪——C# 有 int / long / float / double / decimal，JS / TS 只有 number。</p>
 
 <datadef name="Item" lang="c#">
 // 物品数据结构（示例骨架，改成你自己的字段）

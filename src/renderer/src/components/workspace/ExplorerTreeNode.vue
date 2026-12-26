@@ -33,6 +33,7 @@ const fileKind = computed(() => {
   const name = props.node.name.toLowerCase()
   if (name.endsWith('.codingdoc')) return 'doc'
   if (name.endsWith('.js')) return 'js'
+  if (name.endsWith('.ts')) return 'ts'
   if (name.endsWith('.cs')) return 'cs'
   if (name.endsWith('.json')) return 'json'
   return 'file'

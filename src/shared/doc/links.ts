@@ -15,8 +15,14 @@ export function normalizeLang(value: string | undefined): CodeLang | null {
   if (!value) return null
   const v = value.trim().toLowerCase()
   if (v === 'js' || v === 'javascript') return 'js'
+  if (v === 'ts' || v === 'typescript') return 'ts'
   if (v === 'c#' || v === 'cs' || v === 'csharp') return 'c#'
   return null
+}
+
+/** JS / TS 共用导出符号定位与写回（DECISIONS #153） */
+export function isJsLang(lang: CodeLang | null | undefined): lang is 'js' | 'ts' {
+  return lang === 'js' || lang === 'ts'
 }
 
 export function readwriteOf(element: DocElement): 'r' | 'rw' {

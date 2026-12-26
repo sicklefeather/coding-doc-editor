@@ -771,3 +771,56 @@ describe('符号表扫描完成自动刷新（阶段 3，需求 4.6.4）', () =>
     expect(bridge.calls.filter((call) => call === 'loadLinks').length).toBe(before)
   })
 })
+
+describe('代码文件标签自动刷新（DECISIONS #154）', () => {
+  const CODE_B = 'C:/proj/Scripts/Config.js'
+
+  it('切回已打开的代码标签时重读磁盘最新内容', async () => {
+    const files: Record<string, string> = {
+      [DOC_A]: A_SOURCE,
+      [CODE_FILE]: 'export class Player {}'
+    }
+    const { ws } = await freshWorkspace({ files })
+    await ws.openPath(CODE_FILE, 'code')
+    expect(ws.activeCode.value?.content).toBe('export class Player {}')
+
+    files[CODE_FILE] = 'export class Player { hp = 250 }'
+    await ws.openPath(DOC_A, 'doc')
+    await ws.openPath(CODE_FILE, 'code')
+
+    expect(ws.activeCode.value?.content).toBe('export class Player { hp = 250 }')
+  })
+
+  it('refreshCodeTabs 重读全部已打开的代码标签', async () => {
+    const files: Record<string, string> = {
+      [CODE_FILE]: 'export class Player {}',
+      [CODE_B]: 'export const MaxHp = 100'
+    }
+    const { ws } = await freshWorkspace({ files })
+    await ws.openPath(CODE_FILE, 'code')
+    await ws.openPath(CODE_B, 'code')
+
+    files[CODE_FILE] = 'export class Player { hp = 1 }'
+    files[CODE_B] = 'export const MaxHp = 120'
+    await ws.refreshCodeTabs()
+
+    expect(ws.state.code[pathKey(CODE_FILE)].content).toBe('export class Player { hp = 1 }')
+    expect(ws.state.code[pathKey(CODE_B)].content).toBe('export const MaxHp = 120')
+  })
+
+  it('保存文档后刷新已打开的代码标签', async () => {
+    const files: Record<string, string> = {
+      [DOC_A]: A_SOURCE,
+      [CODE_FILE]: 'export class Player {}'
+    }
+    const { ws } = await freshWorkspace({ files })
+    await ws.openPath(DOC_A, 'doc')
+    await ws.openPath(CODE_FILE, 'code')
+    await ws.openPath(DOC_A, 'doc')
+
+    files[CODE_FILE] = 'export class Player { hp = 250 }'
+    await ws.saveActive()
+
+    expect(ws.state.code[pathKey(CODE_FILE)].content).toBe('export class Player { hp = 250 }')
+  })
+})

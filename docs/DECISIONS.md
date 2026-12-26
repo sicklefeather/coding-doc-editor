@@ -1310,3 +1310,15 @@
 - **决定**：`DataTableBlock.vue` 两处 `<label class="resource-pick">选择<input type="button" /></label>` 改为 `<button type="button" class="resource-pick">选择</button>`；`.resource-pick` 加 `flex: 0 0 auto` / `white-space: nowrap` 与按钮样式复位，删掉无用的 `input[type='file']` 规则。
 - **原因**：用户截图反馈「选择」竖排成两字且按钮框在文字右侧。根因是 `.data-table input { width: 100%; min-width: 80px }` 命中了 label 内嵌的 `<input type="button">`，把它撑成空白长框、把「选择」文字挤到框外只剩一两个字宽。
 - **影响**：按钮文本完整显示在按钮内、不换行，点击仍调 `pickResource`；同步更新 `stage5-view.test.ts` 选择器与真实 Electron 断言（button 标签、文本、nowrap、无嵌套 input）。
+
+## 153. 支持 TypeScript（`.ts`）
+
+- **决定**：按 `待办事项.md` 第六节落地 TS 支持：`CodeLang` 增加 `'ts'`（`normalizeLang` 识别 `ts` / `typescript`），`linkfile` 整文件读写与 `linkfield` 精确写回复用 JS 链路；`shared/code/js.ts` 扩展 TS 语法——声明类型注解（`export const MaxHp: number = 100`、`export const Config: IConfig = { ... }`）、`as const`、`satisfies`，跳过 `type` / `interface` 声明并收集 interface 成员类型；`linkfield lang="ts"` 类型显示优先取声明注解，无注解时沿用输入推导；默认白名单加 `*.ts`，`SETTINGS_DEFAULTS_VERSION` 升到 3 并登记增量迁移 `3: ['*.ts']`。
+- **原因**：项目侧配置文件常用 `.ts`，用户 2026-12-26 确认 0.2.x 支持；TS 的配置常量与导出对象与 JS 同构，复用同一套轻量解析可避免重复实现，同时保持「写回只改字面量、其余字节不变」的边界。
+- **影响**：`dslLang()` 统一 `datadef` / `datatable` / `flow` 的 lang 归一，js / ts 共用 DSL 类型集；UI 下拉、Monaco 语法、资源管理器文件标记、MIME 同步加 `ts`。沿用 #22「暂不解析 class 字段」边界，TS `enum` / 泛型实例等留待 0.2.x 另立决策。新增 5 项 TS 单测与 3 项真实 Electron 断言（白名单迁移、声明类型显示、写回保留注解）。
+
+## 154. 代码标签在聚焦 / 切换 / 保存写回后自动刷新
+
+- **决定**：`ensureCode(path, force)` 支持强制重读；`ensureTabLoaded` 激活代码标签时总是 `force=true`；`workspace` 新增 `refreshCodeTabs()`，在窗口重新聚焦（`App.vue` 的 `focus` 监听）与 `saveActive()` / `saveAll()` 写回完成后重读全部已打开的代码 / 媒体标签。已有 ready 内容时保持原状态后台重读，内容未变则不替换对象；每个路径维护读序号，只采纳最后一次请求的结果。`MonacoEditor` 的 `model-value` 同步在 `editor.executeEdits()` 返回 `false`（readOnly 编辑器）时退回 `model.applyEdits()`。
+- **原因**：用户反馈两类陈旧内容：① 在编辑器打开 `.js` 后用 VSCode 改盘，返回编辑器仍是旧内容（切标签读缓存、切窗口无刷新）；② 在 `.codingdoc` 里通过 `linkfile` 修改文件并保存后，切到该文件的代码标签仍是旧内容（保存只刷新 `.codingdoc` 内的关联，不刷新代码标签缓存）。验证时还发现第二层根因：Monaco 的 `executeEdits` 对 `readOnly` 编辑器直接返回 `false`，导致只读代码视图即使收到新 `modelValue` 也不会更新显示。
+- **影响**：不引入文件监听器，只在「聚焦 / 切标签 / 保存写回」三个时点拉取最新磁盘内容；`.codingdoc` 文档自身不强制重读，避免覆盖未保存编辑；媒体预览 URL 自带 `#v=mtimeMs`，重读即刷新。新增 3 项工作区单测与 3 项真实 Electron 断言。

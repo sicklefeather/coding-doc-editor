@@ -73,8 +73,8 @@ export interface ParsedDoc {
  * 代码语言与字面量（需求 4.6.3）
  * ------------------------------------------------------------------ */
 
-/** 语言标识：文档里写 `c#`，引擎内部统一用它 */
-export type CodeLang = 'js' | 'c#'
+/** 语言标识：文档里写 `c#` / `js` / `ts`（ts 与 js 共用轻量解析与写回，DECISIONS #153） */
+export type CodeLang = 'js' | 'ts' | 'c#'
 
 export type ReadWrite = 'r' | 'rw'
 
@@ -199,7 +199,7 @@ export type LinkResult =
 
 export interface FieldWriteOp {
   key: string
-  /** 仅 JS 使用；C# 靠全限定名定位 */
+  /** 仅 JS/TS 使用；C# 靠全限定名定位 */
   path?: string
   name: string
   lang: CodeLang
@@ -222,7 +222,7 @@ export interface FileWriteOp {
 
 export interface CodeWriteOp {
   key: string
-  /** 仅 JS 必填；C# 由符号表按全限定名定位 */
+  /** 仅 JS/TS 必填；C# 由符号表按全限定名定位 */
   path?: string
   name: string
   lang: CodeLang

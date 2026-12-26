@@ -6,9 +6,9 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DataTableContextMenu, { type DataTableAction } from './DataTableContextMenu.vue'
-import type { DocElement } from '@shared/types'
+import type { CodeLang, DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
-import { fieldLabel, isFillable, parseDsl, type DslField } from '@shared/doc/dsl'
+import { dslLang, fieldLabel, isFillable, parseDsl, type DslField } from '@shared/doc/dsl'
 import { dataDefNames, MEDIA_PICK } from '@shared/doc/snippets'
 import {
   findDataDefElement,
@@ -35,7 +35,7 @@ const session = useDocSession()
 
 const name = computed(() => getAttr(props.node, 'name') ?? '未命名数据表')
 const className = computed(() => getAttr(props.node, 'class') ?? '')
-const lang = computed(() => (getAttr(props.node, 'lang') === 'js' ? 'js' : 'c#'))
+const lang = computed(() => dslLang(getAttr(props.node, 'lang')))
 const readwrite = computed(() => getAttr(props.node, 'readwrite') === 'rw' ? 'rw' : 'r')
 const locked = computed(() => getAttr(props.node, 'locked') === '1')
 const unlocked = ref(false)
@@ -124,7 +124,7 @@ let stopIndexReady: (() => void) | undefined
 let loadSeq = 0
 
 const codeSources = computed(() => {
-  const out: Array<{ name: string; lang: 'js' | 'c#'; path?: string }> = []
+  const out: Array<{ name: string; lang: CodeLang; path?: string }> = []
   for (const field of fields.value) {
     if (field.baseType.startsWith('enum:') && !field.options['source']) {
       out.push({ name: field.baseType.slice(5), lang: lang.value })

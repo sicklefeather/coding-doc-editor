@@ -6,7 +6,7 @@
  */
 import type { CodeLang, DocElement, ParsedDoc } from '../types'
 import { getAttr } from './parser'
-import { parseDsl, type DslField } from './dsl'
+import { dslLang, parseDsl, type DslField } from './dsl'
 import { findDataDefElement } from './table'
 import { cellValue, type ExportIssue } from '../export/data'
 import { RawNumber } from '../export/raw'
@@ -210,7 +210,7 @@ function schemaFields(
   if (!typeName) return []
   const element = findDataDefElement(parsed, typeName)
   if (!element) {
-    issues.push(`找不到${lang === 'js' ? '图节点/边' : '结构'}类型定义：${typeName}`)
+    issues.push(`找不到${lang !== 'c#' ? '图节点/边' : '结构'}类型定义：${typeName}`)
     return []
   }
   const result = parseDsl(element.raw ?? '', lang, typeName)
@@ -223,7 +223,7 @@ function schemaFields(
 /** 从 flow 标签属性 + 文档内的 datadef 推出节点 / 边字段 schema */
 export function flowSchema(parsed: ParsedDoc, element: DocElement): FlowSchema {
   const issues: string[] = []
-  const lang: CodeLang = getAttr(element, 'lang') === 'js' ? 'js' : 'c#'
+  const lang: CodeLang = dslLang(getAttr(element, 'lang'))
   const nodeType = getAttr(element, 'nodetype') ?? ''
   const edgeType = getAttr(element, 'edgetype') ?? ''
   const nodeFields = schemaFields(parsed, nodeType, lang, issues)

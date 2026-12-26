@@ -63,11 +63,18 @@ onMounted(async () => {
       void ws.handleIndexReady(root)
     })
   )
+  window.addEventListener('focus', onWindowFocus)
   disposers.push(ws.bindFileOpUndoShortcut())
   await ws.init()
 })
 
+/** 从 VSCode 等外部程序切回来时刷新已打开的代码标签，避免显示旧内容 */
+function onWindowFocus(): void {
+  void ws.refreshCodeTabs()
+}
+
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', onWindowFocus)
   while (disposers.length > 0) disposers.pop()?.()
 })
 

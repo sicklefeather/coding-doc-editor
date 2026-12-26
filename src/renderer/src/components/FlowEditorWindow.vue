@@ -20,6 +20,7 @@ import {
   type FlowGraph
 } from '@shared/doc/flow'
 import { getAttr } from '@shared/doc/parser'
+import { dslLang } from '@shared/doc/dsl'
 import { useDocSession } from '@renderer/stores/docContext'
 import FlowNodeCard from './FlowNodeCard.vue'
 import FlowEdgeLine from './FlowEdgeLine.vue'
@@ -33,7 +34,7 @@ const { zoomIn, zoomOut, fitView } = useVueFlow()
 const graph = ref<FlowGraph>(JSON.parse(JSON.stringify(parseFlow(props.node.raw).graph)))
 const dirty = ref(false)
 const schema = computed(() => flowSchema(session.parsed.value, props.node))
-const lang = computed(() => (getAttr(props.node, 'lang') === 'js' ? 'js' : 'c#') as 'js' | 'c#')
+const lang = computed(() => dslLang(getAttr(props.node, 'lang')))
 const exportPath = ref(getAttr(props.node, 'path') ?? '')
 
 type Selection = { kind: 'node' | 'edge'; id: string } | null

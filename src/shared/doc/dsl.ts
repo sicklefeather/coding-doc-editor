@@ -6,6 +6,7 @@
  * 数组与嵌套结构可以声明，但数据表不填这些列（6.4.3）。
  */
 import type { CodeLang, DocDiagnostic } from '../types'
+import { normalizeLang } from './links'
 
 export interface DslOption {
   name: string
@@ -86,8 +87,13 @@ export const DSL_TOKENIZER = {
   }
 }
 
+/** datadef / datatable / flow 等标签的 lang 归一：js/ts 共用 JS 类型集，缺省按 c# */
+export function dslLang(value: string | undefined): CodeLang {
+  return normalizeLang(value) ?? 'c#'
+}
+
 export function typesForLang(lang: CodeLang): string[] {
-  return [...COMMON_TYPES, ...(lang === 'js' ? JS_TYPES : [...CS_TYPES, `${ENUM_PREFIX}<枚举名>`])]
+  return [...COMMON_TYPES, ...(lang === 'c#' ? [...CS_TYPES, `${ENUM_PREFIX}<枚举名>`] : JS_TYPES)]
 }
 
 /** 该类型是否可在表格里填写（数组 / 嵌套结构本期只读声明，见 6.4.3） */
@@ -191,7 +197,7 @@ export function typeSupported(type: string, lang: CodeLang): boolean {
   if (COMMON_TYPES.includes(base)) return true
   // 自定义 / 嵌套结构：类型名以大写字母开头（如 ItemStats / MyProject.Item）
   if (/^[A-Z]/.test(base)) return true
-  if (lang === 'js') return JS_TYPES.includes(base)
+  if (lang !== 'c#') return JS_TYPES.includes(base)
   if (CS_TYPES.includes(base)) return true
   if (base.startsWith(ENUM_PREFIX)) return Boolean(base.slice(ENUM_PREFIX.length))
   return false
@@ -267,7 +273,7 @@ export function parseDsl(raw: string, lang: CodeLang, name: string): DslParse {
 export function suggestedType(type: string, target: CodeLang): string | null {
   const base = type.replace(/\[\]$/, '')
   const suffix = type.endsWith('[]') ? '[]' : ''
-  if (target === 'js') {
+  if (target !== 'c#') {
     if (CS_TYPES.includes(base)) return `number${suffix}`
     if (base.startsWith(ENUM_PREFIX)) return `string${suffix}`
   } else {

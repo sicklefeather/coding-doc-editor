@@ -7,7 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import type { DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
-import { parseDsl } from '@shared/doc/dsl'
+import { dslLang, parseDsl } from '@shared/doc/dsl'
 import { checkScriptSemantics, collectScriptTables } from '@shared/export/scriptCheck'
 import { findDataDefElement, parseTable } from '@shared/doc/table'
 import { useDocSession } from '@renderer/stores/docContext'
@@ -72,7 +72,7 @@ const completions = computed(() => {
     const table = parseTable(data.raw, tableName, getAttr(data, 'class') ?? '')
     const classNode = findDataDefElement(session.parsed.value, getAttr(data, 'class') ?? '')
     const fields = classNode
-      ? parseDsl(classNode.raw ?? '', getAttr(data, 'lang') === 'js' ? 'js' : 'c#', '').fields
+      ? parseDsl(classNode.raw ?? '', dslLang(getAttr(data, 'lang')), '').fields
       : []
     for (const header of table.headers) {
       const type = fields.find((field) => field.name === header)?.type ?? ''

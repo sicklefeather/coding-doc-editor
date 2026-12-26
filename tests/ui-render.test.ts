@@ -197,7 +197,7 @@ describe('阅读模式渲染', () => {
     expect(wrapper.find('h1').text()).toBe('未命名文档')
     expect(wrapper.find('.dsl-block').exists()).toBe(true)
     expect(wrapper.find('.data-block').exists()).toBe(true)
-    expect(wrapper.findAll('.link-chip.error')).toHaveLength(2)
+    expect(wrapper.findAll('.link-chip.error')).toHaveLength(3)
     expect(wrapper.text()).not.toContain('文档语法提示')
   })
 

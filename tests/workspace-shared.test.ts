@@ -84,8 +84,8 @@ describe('glob → 正则', () => {
 describe('白名单匹配（需求 4.8.2）', () => {
   const defaults = DEFAULT_WORKSPACE_SETTINGS.includeGlobs
 
-  it('默认白名单命中 codingdoc / js / cs / json 与文档支持的图片、视频、音频', () => {
-    for (const name of ['a.codingdoc', 'a.js', 'A.CS', 'data.json']) {
+  it('默认白名单命中 codingdoc / js / ts / cs / json 与文档支持的图片、视频、音频', () => {
+    for (const name of ['a.codingdoc', 'a.js', 'a.ts', 'A.CS', 'data.json']) {
       expect(matchesGlobs(name, name, defaults), name).toBe(true)
     }
     for (const pick of Object.values(MEDIA_PICK)) {
@@ -95,7 +95,6 @@ describe('白名单匹配（需求 4.8.2）', () => {
         expect(matchesGlobs(name.toUpperCase(), `MEDIA.${ext.toUpperCase()}`, defaults), name).toBe(true)
       }
     }
-    expect(matchesGlobs('a.ts', 'a.ts', defaults)).toBe(false)
     expect(matchesGlobs('README.md', 'README.md', defaults)).toBe(false)
   })
 
@@ -161,11 +160,24 @@ describe('默认设置增量迁移（DECISIONS #128）', () => {
     expect(migrated.settingsVersion).toBe(SETTINGS_DEFAULTS_VERSION)
     expect(migrated.mediaDir).toBe('Assets/Images')
     expect(migrated.includeGlobs).toEqual([
-      '*.codingdoc', '*.js', '*.cs', '*.json', '*.md', ...MEDIA_INCLUDE_GLOBS
+      '*.codingdoc', '*.js', '*.cs', '*.json', '*.md', ...MEDIA_INCLUDE_GLOBS, '*.ts'
     ])
     expect(migrated.excludeDirs).toContain('.vs')
     expect(migrated.excludeDirs).toContain('CustomCache')
     expect(migrated.excludeDirs).toContain('.git')
+  })
+
+  it('v2 配置增量补 *.ts，不重复追加媒体 glob（DECISIONS #153）', () => {
+    const v2: WorkspaceSettings = {
+      includeGlobs: ['*.codingdoc', '*.js', '*.cs', '*.json', ...MEDIA_INCLUDE_GLOBS],
+      excludeDirs: [...DEFAULT_WORKSPACE_SETTINGS.excludeDirs],
+      mediaDir: 'images'
+    }
+    const migrated = migrateWorkspaceSettings(v2, 2)
+    expect(migrated.settingsVersion).toBe(3)
+    expect(migrated.includeGlobs).toEqual([
+      '*.codingdoc', '*.js', '*.cs', '*.json', ...MEDIA_INCLUDE_GLOBS, '*.ts'
+    ])
   })
 
   it('已是当前版本则不重复追加', () => {

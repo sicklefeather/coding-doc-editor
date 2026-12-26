@@ -4,7 +4,7 @@
  */
 import type { ParsedDoc } from '../types'
 import { getAttr } from '../doc/parser'
-import { isFillable, parseDsl, type DslField } from '../doc/dsl'
+import { dslLang, isFillable, parseDsl, type DslField } from '../doc/dsl'
 import { findDataDefElement, parseTable } from '../doc/table'
 import { flowExportData } from '../doc/flow'
 import { RawNumber } from './raw'
@@ -147,7 +147,7 @@ export function buildExportPlan(parsed: ParsedDoc): ExportPlan {
       const name = getAttr(node, 'name') ?? ''
       const className = getAttr(node, 'class') ?? ''
       const classElement = findDataDefElement(parsed, className)
-      const lang = getAttr(node, 'lang') === 'js' ? 'js' : 'c#'
+      const lang = dslLang(getAttr(node, 'lang'))
       const fields = classElement
         ? parseDsl(classElement.raw ?? '', lang, className).fields.filter(isFillable)
         : []

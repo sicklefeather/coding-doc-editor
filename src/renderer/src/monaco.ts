@@ -30,6 +30,7 @@ monaco.editor.setTheme('vs')
 export function monacoLanguage(lang: string): string {
   const value = (lang || '').trim().toLowerCase()
   if (value === 'js' || value === 'javascript') return 'javascript'
+  if (value === 'ts' || value === 'typescript') return 'typescript'
   if (value === 'c#' || value === 'cs' || value === 'csharp') return 'csharp'
   if (!value) return 'plaintext'
   return value

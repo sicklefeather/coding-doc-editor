@@ -113,11 +113,12 @@ export const MEDIA_INCLUDE_GLOBS: string[] = Object.values(MEDIA_PICK).flatMap((
 )
 
 /** 默认设置变更版本：新增默认项时递增，并在 SETTINGS_MIGRATIONS 登记增量 */
-export const SETTINGS_DEFAULTS_VERSION = 2
+export const SETTINGS_DEFAULTS_VERSION = 3
 
 /** 每次版本递增时向旧配置追加的默认项，不覆盖用户自己的删除与自定义 */
 export const SETTINGS_MIGRATIONS: Record<number, { includeGlobs: string[]; excludeDirs: string[] }> = {
-  2: { includeGlobs: MEDIA_INCLUDE_GLOBS, excludeDirs: ['.vs'] }
+  2: { includeGlobs: MEDIA_INCLUDE_GLOBS, excludeDirs: ['.vs'] },
+  3: { includeGlobs: ['*.ts'], excludeDirs: [] }
 }
 
 /** 把旧版本已保存的设置补齐到当前默认项（幂等，大小写不敏感去重） */
@@ -146,7 +147,7 @@ export function migrateWorkspaceSettings(
 }
 
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
-  includeGlobs: ['*.codingdoc', '*.js', '*.cs', '*.json', ...MEDIA_INCLUDE_GLOBS],
+  includeGlobs: ['*.codingdoc', '*.js', '*.ts', '*.cs', '*.json', ...MEDIA_INCLUDE_GLOBS],
   excludeDirs: [
     '.git',
     'node_modules',

@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import type { DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
 import {
+  dslLang,
   langSwitchIssues,
   OPTION_NAMES,
   parseDsl,
@@ -21,7 +22,7 @@ const props = defineProps<{ node: DocElement }>()
 const session = useDocSession()
 
 const name = computed(() => getAttr(props.node, 'name') ?? '未命名结构')
-const lang = computed(() => (getAttr(props.node, 'lang') === 'js' ? 'js' : 'c#'))
+const lang = computed(() => dslLang(getAttr(props.node, 'lang')))
 const locked = computed(() => getAttr(props.node, 'locked') === '1')
 const unlocked = ref(false)
 const readOnly = computed(() => !session.editing.value || (locked.value && !unlocked.value))
@@ -90,7 +91,7 @@ function jumpTo(line: number): void {
 
 async function onLang(event: Event): Promise<void> {
   if (!session.editing.value) return
-  const next = (event.target as HTMLSelectElement).value as 'js' | 'c#'
+  const next = dslLang((event.target as HTMLSelectElement).value)
   await session.updateElementAttrs(props.node.start, { lang: next })
 }
 
@@ -118,6 +119,7 @@ function convertLang(): void {
         <select :value="lang" @change="onLang">
           <option value="c#">c#</option>
           <option value="js">js</option>
+          <option value="ts">ts</option>
         </select>
       </label>
       <span v-else class="docs-note">{{ lang }}</span>

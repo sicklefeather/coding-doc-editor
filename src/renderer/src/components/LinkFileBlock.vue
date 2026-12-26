@@ -94,6 +94,7 @@ function onLang(event: Event): void {
         >
           <option value="">（未指定）</option>
           <option value="js">js</option>
+          <option value="ts">ts</option>
           <option value="c#">c#</option>
         </select>
       </template>

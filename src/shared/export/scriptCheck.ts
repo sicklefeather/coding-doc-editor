@@ -7,7 +7,7 @@
  */
 import type { ParsedDoc } from '../types'
 import { getAttr } from '../doc/parser'
-import { parseDsl } from '../doc/dsl'
+import { dslLang, parseDsl } from '../doc/dsl'
 import { findDataDefElement, parseTable } from '../doc/table'
 
 export interface ScriptTableInfo {
@@ -32,7 +32,7 @@ export function collectScriptTables(parsed: ParsedDoc, inputNames: string[]): Sc
     if (!data || data.type !== 'element' || data.raw === undefined) continue
     const classNode = findDataDefElement(parsed, getAttr(data, 'class') ?? '')
     const fields = classNode
-      ? parseDsl(classNode.raw ?? '', getAttr(data, 'lang') === 'js' ? 'js' : 'c#', '').fields.map((field) => field.name)
+      ? parseDsl(classNode.raw ?? '', dslLang(getAttr(data, 'lang')), '').fields.map((field) => field.name)
       : parseTable(data.raw, name, '').headers
     tables.push({ name, fields })
   }
