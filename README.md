@@ -146,7 +146,7 @@ npm run e2e      # 端到端冒烟：真实 Electron，跑「新建→落盘→�
 <datadef name="Item" lang="c#">
 // 物品数据结构
 string id(control="combo", source="本Mod=data:items.id", allowCustom=true); // ID
-string name;
+string name(label="名称"); // 中文显示名，表头显示「名称(name)」，只影响显示
 int price;
 string rarity(control="select", options="common,rare,epic");
 image icon(base="Assets/Resources", keepExt=false);
@@ -158,7 +158,7 @@ image icon(base="Assets/Resources", keepExt=false);
 - 内容是 **DSL 原文**（raw-text），里面的 `//` 注释、`List<int>` 不是标签，按原文处理；
 - `lang` 决定可用字段类型：C# 有 `int/long/float/double/decimal/enum:X`，JS 只有 `number/bool/string`/资源类型；
 - `locked="1"` 整段锁定，编辑模式可临时解锁；
-- 字段选项常见：`control`（combo/select）、`source`、`options`、`allowCustom`、`base`、`keepExt`。
+- 字段选项常见：`control`（combo/select）、`source`、`options`、`allowCustom`、`base`、`keepExt`、`label`（中文显示名，只影响界面表头）。
 
 #### 3.2 `datatable` —— 数据表（可视化表格）
 
@@ -183,7 +183,7 @@ image icon(base="Assets/Resources", keepExt=false);
 
 **显示**：一个**可视化表格**——表头是 datadef 里定义的字段，单元格是按字段类型渲染的输入框 / 下拉 / 资源选择器。表头有 `datatable` 标签、`class` 下拉（可切换 datadef）、行数、`读写/只读` 徽章、导出路径输入框、导出 / 全屏 / 展开按钮。
 
-- `class` 指向 datadef 的 `name`，`<header>` 要与字段一一对应；编辑模式插入 / 切换 datadef 时自动按字段生成表头；
+- `class` 指向 datadef 的 `name`，`<header>` 要与字段一一对应；编辑模式插入 / 切换 datadef 时自动按字段生成表头；表头显示 datadef 的 `label` 中文名（鼠标悬停看英文原名），源码表头与导出键仍是英文；
 - `image` 类型字段在单元格里显示缩略图与路径（编辑模式可改路径 / 选文件），点缩略图可放大查看原图；
 - 内部是 XML 表格（`<header>/<row>/<cell>`，由标签树解析），单元格改动 → 保存时写回这段 XML 原文；`<cell null="1" />` 表示 null（导出 JSON 为 `null`），`<cell></cell>` 表示空字符串；右键单元格可「设为 null / 取消 null」以及上/下插入行、上/下移行、删除该行、删除该表格；
 - 左侧显示行号（表头 `#`、数据行 1…N）；超过 10 行默认折叠（点「展开全部 N 行」展开）；可全屏查看（Esc 退出），都只影响显示；

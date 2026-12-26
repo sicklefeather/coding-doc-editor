@@ -1286,3 +1286,15 @@
 - **决定**：`DataTableBlock` 对 `baseType === 'image'` 的单元格额外渲染缩略图（46×30，`object-fit: contain`）+ 路径（阅读模式纯文本、编辑模式可编辑输入框 + 「选择」按钮）；点缩略图弹出 `<Teleport to="body">` 灯箱显示原图与路径，点击遮罩 / 关闭按钮 / Esc 关闭（Esc 优先于全屏退出）；`video`/`audio`/`file`/`url` 仍保持原样。
 - **原因**：用户反馈 datadef 里声明了图片类型，但 datatable 单元格只有路径文本，看不到图也不便核对；放大查看沿用已有 `app://resource` 渲染链路，不把二进制写进文档。
 - **影响**：`ResourceTarget` 增加可选 `extensions`，`resourceInfo` 在精确路径不存在时按候选扩展名探测真实文件，解决 `keepExt=false` 去后缀值无法反查的问题；缩略图 URL 按「节点起点 + 行 + 列名 + 值」缓存，文档 / 项目根变化时增量刷新，加载失败静默降级为仅显示路径。顺手删掉 `DataTableBlock` 中只写不读的 `resourceFullPaths`。新增 1 项主进程单测、1 项 UI 单测与 1 项真实 Electron 断言。
+
+## 149. 落实 datadef 字段中文显示名 `label`
+
+- **决定**：按 #84 方案新增 `label="中文名"` 字段选项（如 `string name(label="名称");`）。`OPTION_NAMES` 与 `DSL_TOKENIZER` 加入 `label`，`DslField` 增加 `label?: string` 与 `fieldLabel()` helper；`DataTableBlock` 表头显示中文显示名、英文原名放 `title` 提示，缺省时照旧显示英文名。
+- **原因**：用户 2026-12-14 确认方案并留到 0.2.x，现在要求落地；策划看不懂纯英文字段名，但源码表头、导出键与 `data:表.列` 引用必须保持稳定。
+- **影响**：`label` **仅影响界面显示**，不写进 `<datatable>` 表头、不改变 `tableHeaderIssues` 校验、不改变 `data:表.列` 候选引用、不改变导出 JSON 的键；Monaco 补全列表随 `OPTION_NAMES` 自动带出 `label`。新增 2 项 DSL / 表头单测、1 项导出键单测与 1 项真实 Electron 断言。
+
+## 150. label 表头同时显示中文名与英文原名
+
+- **决定**：`fieldLabel()` 在有 `label` 时返回 `中文名(字段名)`（如 `名称(name)`），无 `label` 时仍返回字段名；`DataTableBlock` 表头随之显示「名称(name)」+ 类型 `string`，移除原先放英文原名的 `title` 提示。
+- **原因**：用户反馈 #149 只显示中文名后，只记得英文字段名的人反而要多一步悬浮/查源码才能对上，增加理解成本；把英文原名直接并列在括号里，两类读者都能一眼识别。
+- **影响**：`label` 仍只影响界面显示，源码表头、校验、`data:表.列` 引用与导出键不变；更新对应 DSL / 表头单测与真实 Electron 断言。

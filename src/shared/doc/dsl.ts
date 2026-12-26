@@ -18,6 +18,8 @@ export interface DslField {
   /** 去掉 [] 与 enum: 前缀的基础类型 */
   baseType: string
   name: string
+  /** 由 label="中文名" 选项提供的界面显示名，缺省时用 name */
+  label?: string
   array: boolean
   nested: boolean
   options: Record<string, string>
@@ -52,6 +54,7 @@ export const OPTION_NAMES = [
   'allowCustom',
   'base',
   'keepExt',
+  'label',
   'shownode',
   'showinspector'
 ]
@@ -69,7 +72,7 @@ export const DSL_TOKENIZER = {
       [/\/\/.*$/, 'comment'],
       [/"[^"]*"|'[^']*'/, 'string'],
       [
-        /\b(?:control|options|source|sourcepath|allowCustom|base|keepExt|shownode|showinspector)\b(?=\s*=)/,
+        /\b(?:control|options|source|sourcepath|allowCustom|base|keepExt|label|shownode|showinspector)\b(?=\s*=)/,
         'attribute.name'
       ],
       [/\b(?:true|false)\b/, 'keyword'],
@@ -90,6 +93,12 @@ export function typesForLang(lang: CodeLang): string[] {
 /** 该类型是否可在表格里填写（数组 / 嵌套结构本期只读声明，见 6.4.3） */
 export function isFillable(field: DslField): boolean {
   return !field.array && !field.nested
+}
+
+/** 界面显示名：有 label 时显示「中文名(字段名)」，否则显示字段名；仅影响显示，不参与表头 / 导出 / 引用（DECISIONS #84/#149/#150） */
+export function fieldLabel(field: DslField | undefined): string {
+  if (!field) return ''
+  return field.label ? `${field.label}(${field.name})` : field.name
 }
 
 function diagnostic(
@@ -241,6 +250,7 @@ export function parseDsl(raw: string, lang: CodeLang, name: string): DslParse {
       type: fullType,
       baseType,
       name: fieldName,
+      label: options['label']?.trim() || undefined,
       array: Boolean(head[2]),
       nested: /^[A-Z]/.test(baseType) && !COMMON_TYPES.includes(baseType) && !CS_TYPES.includes(baseType),
       options,

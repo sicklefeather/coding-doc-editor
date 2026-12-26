@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { CONTROL_NAMES, DSL_TOKENIZER, OPTION_NAMES, parseDsl, typesForLang } from '@shared/doc/dsl'
+import { CONTROL_NAMES, DSL_TOKENIZER, fieldLabel, OPTION_NAMES, parseDsl, typesForLang } from '@shared/doc/dsl'
 import { useTheme } from '@renderer/stores/theme'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
@@ -177,5 +177,38 @@ describe('datadef DSL 语法高亮（DECISIONS #83）', () => {
     expect(tokens).toContainEqual({ text: 'keepExt', token: 'attribute.name' })
     expect(tokens).toContainEqual({ text: 'false', token: 'keyword' })
     expect(tokens.some((item) => item.token === 'comment')).toBe(true)
+  })
+})
+
+describe('datadef 字段中文显示名 label（DECISIONS #84/#149/#150）', () => {
+  it('label 解析为显示名（带英文原名括号），不报未知选项，高亮与补全清单自动带出', () => {
+    expect(OPTION_NAMES).toContain('label')
+    const parsed = parseDsl('string name(label="名称");\nint hp;', 'c#', 'Item')
+    expect(parsed.diagnostics).toEqual([])
+    expect(parsed.fields[0].label).toBe('名称')
+    expect(fieldLabel(parsed.fields[0])).toBe('名称(name)')
+    expect(fieldLabel(parsed.fields[1])).toBe('hp')
+    const rules = DSL_TOKENIZER.tokenizer.root as Array<[RegExp, string]>
+    expect(rules.some(([re, token]) => token === 'attribute.name' && re.test('label='))).toBe(true)
+  })
+
+  it('数据表表头显示「中文名(字段名)」+ 类型，无 label 时只显示字段名，源码表头仍是英文', async () => {
+    const src = '<datadef name="Item" lang="c#">\nstring name(label="名称");\nint hp;\n</datadef>\n' +
+      '<datatable class="Item" name="items" lang="c#" readwrite="rw">\n' +
+      '  <header>\n    <cell>name</cell>\n    <cell>hp</cell>\n  </header>\n' +
+      '  <row>\n    <cell>木剑</cell>\n    <cell>1</cell>\n  </row>\n</datatable>'
+    const doc = session(src)
+    const wrapper = mount(DocumentView, { props: { session: doc } })
+    await nextTick()
+    const headers = wrapper.findAll('.data-table thead th')
+    expect(headers[0].text()).toContain('名称(name)')
+    expect(headers[0].text()).toContain('string')
+    expect(headers[0].attributes('title')).toBeUndefined()
+    expect(headers[1].text()).toContain('hp')
+    expect(headers[1].text()).toContain('int')
+    expect(headers[1].attributes('title')).toBeUndefined()
+    expect(doc.state.source).toContain('<cell>name</cell>')
+    expect(doc.state.source).not.toContain('名称</cell>')
+    wrapper.unmount()
   })
 })

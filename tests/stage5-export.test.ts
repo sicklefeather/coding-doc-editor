@@ -53,6 +53,16 @@ describe('直转结构（需求 6.7.1 / 6.7.3）', () => {
     expect(json._source).toBe(sourceHash(source))
   })
 
+  it('label 中文显示名不影响导出键名（DECISIONS #149）', async () => {
+    const source = doc().replace('string name;', 'string name(label="名称");')
+    const filePath = join(root, 'docs', 'a.codingdoc')
+    await writeFile(filePath, source, 'utf8')
+    const result = await exportDocument(filePath, root)
+    expect(result.ok).toBe(true)
+    const json = JSON.parse(await readFile(join(root, 'Data', 'items.json'), 'utf8'))
+    expect(json.items).toEqual([{ id: 1001, name: '长剑', stackable: false, icon: 'Icons/sword' }])
+  })
+
   it('null 单元格导出为 null，空单元格导出为空串（DECISIONS #142）', async () => {
     const rows = '  <header>\n    <cell>id</cell>\n    <cell>name</cell>\n    <cell>stackable</cell>\n    <cell>icon</cell>\n  </header>\n' +
       '  <row>\n    <cell>1001</cell>\n    <cell null="1" />\n    <cell></cell>\n    <cell null="1" />\n  </row>'

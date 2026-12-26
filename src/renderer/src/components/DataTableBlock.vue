@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DataTableContextMenu, { type DataTableAction } from './DataTableContextMenu.vue'
 import type { DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
-import { isFillable, parseDsl, type DslField } from '@shared/doc/dsl'
+import { fieldLabel, isFillable, parseDsl, type DslField } from '@shared/doc/dsl'
 import { dataDefNames, MEDIA_PICK } from '@shared/doc/snippets'
 import {
   findDataDefElement,
@@ -459,7 +459,7 @@ function fillMissingFields(): void {
         <thead>
           <tr>
             <th v-for="(header, index) in table.headers" :key="index">
-              {{ header }}
+              {{ fieldLabel(fieldByName.get(header)) || header }}
               <small v-if="fieldByName.get(header)?.type">{{ fieldByName.get(header)?.type }}</small>
             </th>
           </tr>

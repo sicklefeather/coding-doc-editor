@@ -1792,7 +1792,7 @@ const s4Source =
   '<datadef name="Item" lang="c#">\n' +
   '// 物品结构\n' +
   'string id(control="combo", source="本Mod=data:items.id", allowCustom=true);\n' +
-  'string name;\n' +
+  'string name(label="名称");\n' +
   'image icon(base="Assets/Resources", keepExt=false);\n' +
   'List<int> ignores;\n' +
   '</datadef>\n' +
@@ -2026,6 +2026,22 @@ try {
     imagePreview.path === 'wood' && imagePreview.src.includes('app://resource/') &&
       imagePreview.lightboxSrc === imagePreview.src && imagePreview.natural > 0 && imagePreview.closed,
     JSON.stringify(imagePreview)
+  )
+
+  const labelHeaders = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    document.querySelector('[data-mode="edit"]')?.click()
+    await new Promise((r) => setTimeout(r, 400))
+    return JSON.stringify([...document.querySelectorAll('.data-table thead th')].map((th) => ({
+      text: th.textContent.trim(),
+      title: th.getAttribute('title')
+    })))
+  })()`))
+  check(
+    'datadef 的 label 表头显示「中文名(字段名)」+ 类型，无 label 只显示字段名（DECISIONS #149/#150）',
+    labelHeaders.length >= 2 && labelHeaders[0].text.includes('名称(name)') && labelHeaders[0].text.includes('string') &&
+      labelHeaders[1].text.includes('id') && labelHeaders[1].text.includes('string') &&
+      labelHeaders.every((h) => h.title === null),
+    JSON.stringify(labelHeaders)
   )
 } catch (error) {
   check('阶段 4 E2E 执行未抛异常', false, error.message)
