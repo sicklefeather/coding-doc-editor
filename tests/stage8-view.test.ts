@@ -7,6 +7,7 @@ import DocumentView from '@renderer/components/DocumentView.vue'
 import MediaBlock from '@renderer/components/MediaBlock.vue'
 import ResourceContextMenu from '@renderer/components/ResourceContextMenu.vue'
 import { createDocSession } from '@renderer/stores/doc'
+import { DRAWIO_APP_ID, KRITA_APP_ID } from '@shared/external'
 import { installFakeBridge } from './helpers/fakeBridge'
 
 const DOC = `<h1>媒体</h1>
@@ -105,14 +106,60 @@ describe('外部程序右键菜单（需求 8.1）', () => {
     expect(bridge.calls).toContain('openExternal')
   })
 
-  it('识别到 drawio 时顶层出现智能项', async () => {
-    const { session } = prepare(DOC, { resourceInfo: { exists: true, isDrawio: true } })
+  it('识别到 drawio 时顶层出现智能项，且点击传专用 appId（DECISIONS #131）', async () => {
+    const { session, bridge } = prepare(DOC, { resourceInfo: { exists: true, isDrawio: true } })
     const wrapper = mount(DocumentView, { props: { session } })
     await flushPromises()
     await wrapper.findComponent(MediaBlock).trigger('contextmenu')
     await flushPromises()
     const menu = wrapper.findComponent(ResourceContextMenu)
     expect(menu.find('[data-action="open-drawio"]').exists()).toBe(true)
+    await menu.find('[data-action="open-drawio"]').trigger('click')
+    await flushPromises()
+    expect(bridge.externalOpens.at(-1)?.appId).toBe(DRAWIO_APP_ID)
+  })
+
+  it('探测到的内置 Krita 自动出现在「打开方式」子菜单，且点击传专用 appId（DECISIONS #135）', async () => {
+    const { session, bridge } = prepare(DOC, {
+      resourceInfo: { exists: true, url: 'file:///x.png' },
+      externalApps: {
+        apps: [{ id: 'ps', name: 'Photoshop', command: 'ps.exe', args: '', extensions: ['.png'] }],
+        detected: [{ id: KRITA_APP_ID, name: 'Krita', command: 'C:/Program Files/Krita (x64)/bin/krita.exe', args: '', extensions: ['.png'] }]
+      }
+    })
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.findComponent(MediaBlock).trigger('contextmenu')
+    await flushPromises()
+    const menu = wrapper.findComponent(ResourceContextMenu)
+    const openWithParent = menu.find('[data-action="open-with"]').element.parentElement as HTMLElement
+    openWithParent.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    const krita = wrapper.findComponent(ResourceContextMenu).find(`[data-app-id="${KRITA_APP_ID}"]`)
+    expect(krita.exists()).toBe(true)
+    expect(krita.text()).toContain('Krita')
+    await krita.trigger('click')
+    await flushPromises()
+    expect(bridge.externalOpens.at(-1)?.appId).toBe(KRITA_APP_ID)
+  })
+
+  it('用户已配置同名程序时不重复显示内置 Krita（DECISIONS #135）', async () => {
+    const { session } = prepare(DOC, {
+      resourceInfo: { exists: true, url: 'file:///x.png' },
+      externalApps: {
+        apps: [{ id: 'my-krita', name: 'Krita', command: 'D:/krita.exe', args: '', extensions: ['.png'] }],
+        detected: [{ id: KRITA_APP_ID, name: 'Krita', command: 'C:/Program Files/Krita (x64)/bin/krita.exe', args: '', extensions: ['.png'] }]
+      }
+    })
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.findComponent(MediaBlock).trigger('contextmenu')
+    await flushPromises()
+    const menu = wrapper.findComponent(ResourceContextMenu)
+    const openWithParent = menu.find('[data-action="open-with"]').element.parentElement as HTMLElement
+    openWithParent.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(wrapper.findComponent(ResourceContextMenu).findAll('[data-app-id]')).toHaveLength(1)
   })
 })
 

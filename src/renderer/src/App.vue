@@ -115,10 +115,6 @@ function onSave() {
   void ws.saveActive()
 }
 
-function onChangeRoot() {
-  void activeDoc.value?.changeRoot()
-}
-
 function setMode(next: EditorMode) {
   ws.setMode(next)
 }
@@ -169,17 +165,6 @@ async function onThemeMode(event: Event): Promise<void> {
       </div>
 
       <span class="toolbar-spacer" />
-
-      <div
-        v-if="activeDoc"
-        class="root-chip"
-        :class="{ fallback: activeDoc.state.rootIsFallback }"
-        :title="activeDoc.state.rootPath ?? ''"
-      >
-        <span>项目根</span>
-        <span class="path">{{ activeDoc.state.rootPath ?? '未设置' }}</span>
-      </div>
-      <button v-if="activeDoc" class="btn" @click="onChangeRoot">修改</button>
     </header>
 
     <div class="workspace">

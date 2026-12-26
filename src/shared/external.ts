@@ -14,6 +14,8 @@ export interface ExternalApp {
 
 export interface ExternalAppsConfig {
   apps: ExternalApp[]
+  /** 主进程探测到的内置程序（免配置），仅 IPC 返回，不持久化（DECISIONS #135） */
+  detected?: ExternalApp[]
 }
 
 export const DEFAULT_EXTERNAL_APPS: ExternalAppsConfig = {
@@ -46,6 +48,83 @@ export function normalizeExternalApps(input: unknown): ExternalAppsConfig {
     apps.push({ id, name, command, args: String(app.args ?? '{path}'), extensions })
   }
   return { apps }
+}
+
+/** 「使用 drawio 打开」的专用 appId：优先取已配置的 drawio，否则自动探测安装路径，绝不退回系统默认 */
+export const DRAWIO_APP_ID = '__drawio__'
+
+function normalizeRoot(root: string): string {
+  return root.replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
+/** 把额外探测到的安装目录（如 D:/Application/Krita）转成候选 exe 路径 */
+function extraCandidates(dirs: string[], exeNames: string[]): string[] {
+  const out: string[] = []
+  for (const dir of dirs) {
+    const root = normalizeRoot(dir)
+    for (const exe of exeNames) out.push(`${root}/bin/${exe}`, `${root}/${exe}`)
+  }
+  return out
+}
+
+/** Windows 上 draw.io 桌面版的常见安装位置；extraDirs 为主进程浅层扫描到的安装目录（DECISIONS #136） */
+export function drawioCandidates(env: NodeJS.ProcessEnv, extraDirs: string[] = []): string[] {
+  const bases = [env.LOCALAPPDATA, env.PROGRAMFILES, env['PROGRAMFILES(x86)']]
+  const out: string[] = []
+  for (const base of bases) {
+    if (!base) continue
+    const root = normalizeRoot(base)
+    out.push(`${root}/Programs/draw.io/draw.io.exe`, `${root}/draw.io/draw.io.exe`)
+  }
+  return [...out, ...extraCandidates(extraDirs, ['draw.io.exe', 'drawio.exe'])]
+}
+
+/** 在常见安装位置里找 draw.io 可执行文件；exists 由调用方注入，便于纯单测 */
+export function detectDrawioCommand(
+  env: NodeJS.ProcessEnv,
+  exists: (path: string) => boolean,
+  extraDirs: string[] = []
+): string | null {
+  return drawioCandidates(env, extraDirs).find(exists) ?? null
+}
+
+/** Krita 内置项：无需在设置里登记，直接出现在「打开方式」子菜单（DECISIONS #135/#136） */
+export const KRITA_APP_ID = '__krita__'
+export const KRITA_EXTENSIONS = [
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.avif', '.kra', '.psd', '.tif', '.tiff'
+]
+
+export function kritaCandidates(env: NodeJS.ProcessEnv, extraDirs: string[] = []): string[] {
+  const bases = [env.PROGRAMFILES, env['PROGRAMFILES(x86)'], env.LOCALAPPDATA]
+  const out: string[] = []
+  for (const base of bases) {
+    if (!base) continue
+    const root = normalizeRoot(base)
+    for (const dir of ['Krita (x64)/bin', 'Krita/bin', 'Programs/Krita/bin']) {
+      out.push(`${root}/${dir}/krita.exe`)
+    }
+  }
+  return [...out, ...extraCandidates(extraDirs, ['krita.exe'])]
+}
+
+export function detectKritaCommand(
+  env: NodeJS.ProcessEnv,
+  exists: (path: string) => boolean,
+  extraDirs: string[] = []
+): string | null {
+  return kritaCandidates(env, extraDirs).find(exists) ?? null
+}
+
+/** 探测到的内置程序列表；exists 与额外安装目录由调用方注入，便于纯单测 */
+export function detectBuiltinApps(
+  env: NodeJS.ProcessEnv,
+  exists: (path: string) => boolean,
+  extraDirs: string[] = []
+): ExternalApp[] {
+  const krita = detectKritaCommand(env, exists, extraDirs)
+  return krita
+    ? [{ id: KRITA_APP_ID, name: 'Krita', command: krita, args: '', extensions: KRITA_EXTENSIONS }]
+    : []
 }
 
 export function extensionOf(path: string): string {

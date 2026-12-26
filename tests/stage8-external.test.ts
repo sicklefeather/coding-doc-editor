@@ -1,18 +1,40 @@
 /** 阶段 8：外部程序匹配、drawio 识别与资源信息（需求 8.1） */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { deflateSync, inflateSync } from 'node:zlib'
+import { spawn } from 'node:child_process'
+import { shell } from 'electron'
 import {
   appsForExtension,
+  detectBuiltinApps,
+  detectDrawioCommand,
   detectDrawioPng,
   detectDrawioSvg,
+  drawioCandidates,
+  DRAWIO_APP_ID,
   drawioFeatures,
+  KRITA_APP_ID,
+  kritaCandidates,
   normalizeExternalApps,
   renderArgs
 } from '@shared/external'
 import { locateResource, resourceInfo } from '../src/main/external/resource'
+import { openExternal } from '../src/main/external/service'
+import { findInstallDirs, localDriveRoots } from '../src/main/external/detect'
+
+vi.mock('electron', () => ({ shell: { openPath: vi.fn(async () => '') } }))
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>()
+  return { ...actual, spawn: vi.fn(() => ({ unref: vi.fn() })) }
+})
+vi.mock('../src/main/store', () => ({ readExternalApps: () => ({ apps: [] }) }))
+// 单测不依赖本机实际装了什么程序；纯函数 findInstallDirs 仍走真实实现
+vi.mock('../src/main/external/detect', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/main/external/detect')>()
+  return { ...actual, detectedInstallDirs: () => [] }
+})
 
 let root: string
 
@@ -131,5 +153,173 @@ describe('打开后同步：mtime 变化（需求 8.1.5）', () => {
     const result = await resourceInfo({ projectRoot: root, value: 'Images/missing.png' })
     expect(result.exists).toBe(false)
     expect(await readFile(join(root, 'Images', 'hero.png'), 'utf8').catch(() => null)).toBeNull()
+  })
+})
+
+describe('「使用 drawio 打开」显式启动 drawio（DECISIONS #131）', () => {
+  const savedLocalAppData = process.env.LOCALAPPDATA
+  const savedProgramFiles = process.env.PROGRAMFILES
+  let fakeLocal = ''
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fakeLocal = join(root, 'fake-local')
+    process.env.LOCALAPPDATA = fakeLocal
+    process.env.PROGRAMFILES = savedProgramFiles
+  })
+
+  afterEach(() => {
+    if (savedLocalAppData === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = savedLocalAppData
+    if (savedProgramFiles === undefined) delete process.env.PROGRAMFILES
+    else process.env.PROGRAMFILES = savedProgramFiles
+  })
+
+  it('按常见安装位置探测 draw.io 可执行文件', () => {
+    const env = { LOCALAPPDATA: 'C:/Users/u/AppData/Local', PROGRAMFILES: 'C:/Program Files' }
+    const candidates = drawioCandidates(env)
+    expect(candidates).toContain('C:/Users/u/AppData/Local/Programs/draw.io/draw.io.exe')
+    expect(detectDrawioCommand(env, (p) => p.includes('Program Files'))).toBe(
+      'C:/Program Files/Programs/draw.io/draw.io.exe'
+    )
+    expect(detectDrawioCommand(env, () => false)).toBeNull()
+  })
+
+  it('未配置外部程序时启动探测到的 drawio，不调用系统默认打开', async () => {
+    const file = join(root, 'Images', '未命名绘图.drawio.png')
+    await writeFile(file, 'x', 'utf8')
+    const exe = join(fakeLocal, 'Programs', 'draw.io', 'draw.io.exe')
+    await mkdir(dirname(exe), { recursive: true })
+    await writeFile(exe, '', 'utf8')
+
+    const result = await openExternal({
+      projectRoot: root,
+      value: 'Images/未命名绘图.drawio.png',
+      appId: DRAWIO_APP_ID
+    })
+    expect(result.ok).toBe(true)
+    expect(spawn).toHaveBeenCalledWith(exe.replace(/\\/g, '/'), [`"${file}"`], expect.objectContaining({ shell: true }))
+    expect(shell.openPath).not.toHaveBeenCalled()
+  })
+
+  it('drawio 路径含空格时给命令加引号（Program Files）', async () => {
+    const file = join(root, 'Images', '未命名绘图.drawio.png')
+    await writeFile(file, 'x', 'utf8')
+    const programFiles = join(root, 'Program Files')
+    const exe = join(programFiles, 'draw.io', 'draw.io.exe')
+    await mkdir(dirname(exe), { recursive: true })
+    await writeFile(exe, '', 'utf8')
+    delete process.env.LOCALAPPDATA
+    process.env.PROGRAMFILES = programFiles
+
+    const result = await openExternal({
+      projectRoot: root,
+      value: 'Images/未命名绘图.drawio.png',
+      appId: DRAWIO_APP_ID
+    })
+    expect(result.ok).toBe(true)
+    expect(spawn).toHaveBeenCalledWith(`"${exe.replace(/\\/g, '/')}"`, [`"${file}"`], expect.objectContaining({ shell: true }))
+    expect(shell.openPath).not.toHaveBeenCalled()
+  })
+
+  it('找不到 drawio 时给明确提示，绝不退回 Windows 图片查看器', async () => {
+    const file = join(root, 'Images', '未命名绘图.drawio.png')
+    await writeFile(file, 'x', 'utf8')
+
+    const result = await openExternal({
+      projectRoot: root,
+      value: 'Images/未命名绘图.drawio.png',
+      appId: DRAWIO_APP_ID
+    })
+    expect(result.ok).toBe(false)
+    expect(result.message).toContain('设置 → 外部程序')
+    expect(shell.openPath).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('系统默认打开仍走 shell.openPath', async () => {
+    const file = join(root, 'Images', '未命名绘图.drawio.png')
+    await writeFile(file, 'x', 'utf8')
+    const result = await openExternal({ projectRoot: root, value: 'Images/未命名绘图.drawio.png', appId: 'system' })
+    expect(result.ok).toBe(true)
+    expect(shell.openPath).toHaveBeenCalledWith(file)
+  })
+})
+
+describe('Krita 免配置自动探测（DECISIONS #135）', () => {
+  const savedProgramFiles = process.env.PROGRAMFILES
+  let programFiles = ''
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    programFiles = join(root, 'Program Files')
+    process.env.PROGRAMFILES = programFiles
+    delete process.env.LOCALAPPDATA
+  })
+
+  afterEach(() => {
+    if (savedProgramFiles === undefined) delete process.env.PROGRAMFILES
+    else process.env.PROGRAMFILES = savedProgramFiles
+  })
+
+  it('按 Krita 默认安装位置探测并生成内置项', () => {
+    const env = { PROGRAMFILES: 'C:/Program Files', LOCALAPPDATA: 'C:/Users/u/AppData/Local' }
+    const candidates = kritaCandidates(env)
+    expect(candidates).toContain('C:/Program Files/Krita (x64)/bin/krita.exe')
+    expect(candidates).toContain('C:/Program Files/Krita/bin/krita.exe')
+    expect(detectBuiltinApps(env, (p) => p.includes('Krita (x64)'))).toEqual([
+      expect.objectContaining({ id: KRITA_APP_ID, name: 'Krita', args: '' })
+    ])
+    expect(detectBuiltinApps(env, () => false)).toEqual([])
+  })
+
+  it('未配置外部程序时启动探测到的 Krita，不调用系统默认打开', async () => {
+    const file = join(root, 'Images', 'hero.png')
+    await writeFile(file, 'x', 'utf8')
+    const exe = join(programFiles, 'Krita (x64)', 'bin', 'krita.exe')
+    await mkdir(dirname(exe), { recursive: true })
+    await writeFile(exe, '', 'utf8')
+
+    const result = await openExternal({ projectRoot: root, value: 'Images/hero.png', appId: KRITA_APP_ID })
+    expect(result.ok).toBe(true)
+    expect(spawn).toHaveBeenCalledWith(`"${exe.replace(/\\/g, '/')}"`, [`"${file}"`], expect.objectContaining({ shell: true }))
+    expect(shell.openPath).not.toHaveBeenCalled()
+  })
+
+  it('找不到 Krita 时给明确提示，绝不退回系统默认打开', async () => {
+    const file = join(root, 'Images', 'hero.png')
+    await writeFile(file, 'x', 'utf8')
+    const result = await openExternal({ projectRoot: root, value: 'Images/hero.png', appId: KRITA_APP_ID })
+    expect(result.ok).toBe(false)
+    expect(result.message).toContain('Krita')
+    expect(shell.openPath).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('非系统盘安装目录探测（DECISIONS #136）', () => {
+  it('枚举存在的盘符，浅层扫描常见软件容器', () => {
+    const exists = (p: string) => ['C:/', 'D:/', 'D:/Application', 'D:/Application/Krita'].includes(p)
+    const list = (dir: string) =>
+      dir === 'D:/' ? ['Application', '1.png']
+      : dir === 'D:/Application' ? ['Krita', 'drawio', 'Typora']
+      : []
+    expect(localDriveRoots(exists)).toEqual(['C:/', 'D:/'])
+    expect(findInstallDirs(exists, list)).toEqual(['D:/Application/Krita', 'D:/Application/drawio'])
+  })
+
+  it('D 盘自定义安装目录也能命中内置 Krita 与 drawio', () => {
+    const env = { PROGRAMFILES: 'C:/Program Files', LOCALAPPDATA: 'C:/Users/u/AppData/Local' }
+    const extra = ['D:/Application/Krita', 'D:/Application/drawio']
+    const files = new Set([
+      'D:/Application/Krita/bin/krita.exe',
+      'D:/Application/drawio/draw.io.exe'
+    ])
+    const exists = (p: string) => files.has(p)
+    expect(kritaCandidates(env, extra)).toContain('D:/Application/Krita/bin/krita.exe')
+    expect(detectDrawioCommand(env, exists, extra)).toBe('D:/Application/drawio/draw.io.exe')
+    expect(detectBuiltinApps(env, exists, extra)).toEqual([
+      expect.objectContaining({ id: KRITA_APP_ID, name: 'Krita', command: 'D:/Application/Krita/bin/krita.exe' })
+    ])
   })
 })

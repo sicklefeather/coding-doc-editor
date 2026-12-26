@@ -377,6 +377,19 @@ try {
     '活动栏有资源管理器 / 大纲两个按钮，默认停在资源管理器',
     opened.activeActivity.length === 1 && opened.activeActivity[0] === 'explorer'
   )
+  const rootUi = JSON.parse(await wsCdp.evaluate(`(() => {
+    const toolbar = document.querySelector('.toolbar')
+    return JSON.stringify({
+      chip: Boolean(toolbar?.querySelector('.root-chip')),
+      modifyBtn: [...(toolbar?.querySelectorAll('button') ?? [])].some((b) => b.textContent.trim() === '修改'),
+      statusRoot: document.querySelector('.statusbar')?.textContent ?? ''
+    })
+  })()`))
+  check(
+    '工具栏不再重复显示项目根 / 修改按钮，状态栏保留项目根（DECISIONS #130）',
+    !rootUi.chip && !rootUi.modifyBtn && rootUi.statusRoot.includes('项目根'),
+    JSON.stringify(rootUi)
+  )
 
   // 旧版已保存设置一次性补齐 .vs 与文档支持的媒体白名单（DECISIONS #128）
   const migratedSettings = JSON.parse(
@@ -2292,7 +2305,12 @@ try {
     await new Promise((r) => setTimeout(r, 700))
   })()`)
   const media = JSON.parse(await s8Cdp.evaluate(`(async () => {
-    await new Promise((r) => setTimeout(r, 500))
+    // 等资源信息解析与图片加载完成，避免慢机器上固定等待不够（DECISIONS #133）
+    for (let i = 0; i < 30; i++) {
+      const ready = document.querySelector('.media-block[data-media-tag="img"] img')
+      if (ready && ready.complete && ready.naturalWidth > 0) break
+      await new Promise((r) => setTimeout(r, 150))
+    }
     const block = document.querySelector('.media-block[data-media-tag="img"]')
     const img = block?.querySelector('img')
     return JSON.stringify({
@@ -2337,6 +2355,54 @@ try {
     '阶段 8：二级菜单在视口内可见（未被 fixed 定位推出屏幕）',
     menu.subVisible,
     JSON.stringify(menu)
+  )
+
+  // 真实 Electron 保存外部程序：验证 Vue Proxy 不阻断 IPC（DECISIONS #133）
+  const savedApps = JSON.parse(await s8Cdp.evaluate(`(async () => {
+    document.querySelector('[data-activity="settings"]')?.click()
+    await new Promise((r) => setTimeout(r, 300))
+    document.querySelector('[data-action="add-external-app"]')?.click()
+    await new Promise((r) => setTimeout(r, 200))
+    const setVal = (field, value) => {
+      const el = document.querySelector(field)
+      if (!el) return
+      el.value = value
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    setVal('[data-field="app-name-1"]', 'drawio')
+    setVal('[data-field="app-command-1"]', 'D:/Application/drawio/draw.io-24.7.17-windows-no-installer.exe')
+    setVal('[data-field="app-ext-1"]', '.png,.svg')
+    const paramColumns = document.querySelectorAll('[data-field^="app-args-"]').length
+    const hint = document.querySelector('.settings-window .settings-hint')?.textContent ?? ''
+    document.querySelector('[data-action="save-settings"]')?.click()
+    await new Promise((r) => setTimeout(r, 700))
+    const config = await window.codingdoc.getExternalApps()
+    return JSON.stringify({
+      closed: !document.querySelector('.settings-window'),
+      error: document.querySelector('.settings-error')?.textContent ?? '',
+      paramColumns,
+      hint,
+      apps: config.apps,
+      detected: config.detected ?? null
+    })
+  })()`))
+  check(
+    '阶段 8：设置窗口保存外部程序成功（无 Vue Proxy IPC 报错）',
+    savedApps.closed && !savedApps.error && savedApps.apps.some((a) => a.name === 'drawio' && a.extensions.includes('.png')),
+    JSON.stringify(savedApps)
+  )
+  check(
+    '阶段 8：外部程序设置不再暴露 {path} 参数列，打开时自动传当前文件路径（DECISIONS #134）',
+    savedApps.paramColumns === 0 && !savedApps.hint.includes('{path}') &&
+      savedApps.apps.some((a) => a.name === 'drawio' && a.args === ''),
+    JSON.stringify(savedApps)
+  )
+  check(
+    '阶段 8：内置程序（Krita）探测结果随 getExternalApps 返回（DECISIONS #135/#136）',
+    Array.isArray(savedApps.detected) &&
+      savedApps.detected.every((a) => a.name === 'Krita' && /krita\.exe$/i.test(a.command)),
+    JSON.stringify(savedApps.detected)
   )
 
   await s8Cdp.evaluate(`(async () => {

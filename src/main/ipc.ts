@@ -4,6 +4,7 @@
  * 渲染进程不碰 fs：读文档、写文档、项目根探测与弹窗、关联读取、同步写回全部走这里。
  */
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type {
   ApplyPayload,
@@ -26,7 +27,7 @@ import type {
   RootState
 } from '@shared/types'
 import type { PersistedUiState, WorkspaceSettings } from '@shared/workspace/types'
-import type { ExternalAppsConfig } from '@shared/external'
+import { detectBuiltinApps, type ExternalAppsConfig } from '@shared/external'
 import { readTextFile, writeTextFileAtomic } from './fsx'
 import { createDocumentAt, DEFAULT_DOC_NAME } from './newDocument'
 import { createRootService } from './project/rootService'
@@ -46,6 +47,7 @@ import {
 } from './store'
 import { openExternal, readMarkdownFile } from './external/service'
 import { resourceInfo } from './external/resource'
+import { detectedInstallDirs } from './external/detect'
 import { scanWorkspace } from './workspace/tree'
 import { renameResource, undoRenameResource } from './workspace/fileOps'
 
@@ -155,6 +157,24 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
   /** 「打开文件夹」：目录选择对话框（需求 4.8.2） */
   ipcMain.handle('app:choose-folder', async (): Promise<string | null> => {
     return openFolder(getWindow(), '打开文件夹')
+  })
+
+  /** 设置窗口「选择程序…」：挑外部可执行文件路径，免去手输（DECISIONS #132） */
+  ipcMain.handle('app:choose-external-app', async (): Promise<string | null> => {
+    const options: Electron.OpenDialogOptions = {
+      title: '选择外部程序',
+      properties: ['openFile'],
+      ...(process.platform === 'win32'
+        ? { filters: [{ name: '可执行程序', extensions: ['exe', 'cmd', 'bat', 'com'] }] }
+        : {})
+    }
+    const win = getWindow()
+    const result =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    return result.filePaths[0]
   })
 
   ipcMain.handle('app:read-doc', async (_event, path: string): Promise<OpenDocumentResult> => {
@@ -343,7 +363,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null, state: AppRun
   ipcMain.handle('theme:get', () => readTheme())
   ipcMain.handle('theme:set', (_event, input) => writeTheme(input))
 
-  ipcMain.handle('external:apps-get', () => readExternalApps())
+  ipcMain.handle('external:apps-get', () => ({
+    ...readExternalApps(),
+    detected: detectBuiltinApps(process.env, existsSync, detectedInstallDirs())
+  }))
   ipcMain.handle('external:apps-set', (_event, config: ExternalAppsConfig) => writeExternalApps(config))
   ipcMain.handle('external:resource-info', async (_event, target: ResourceTarget): Promise<ResourceInfoResult> =>
     resourceInfo(target)

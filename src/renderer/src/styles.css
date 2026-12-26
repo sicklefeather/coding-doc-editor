@@ -157,35 +157,6 @@ button {
   font-weight: 600;
 }
 
-.root-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 420px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 6px;
-  background: var(--cd-surface-2);
-  border: 1px solid var(--cd-border);
-  color: var(--cd-text-soft);
-  font-size: 12px;
-  overflow: hidden;
-}
-
-.root-chip .path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-
-.root-chip.fallback {
-  background: var(--cd-warn-soft);
-  border-color: var(--cd-warn);
-  color: var(--cd-warn);
-}
-
 .main-area {
   flex: 1 1 auto;
   min-height: 0;
@@ -780,6 +751,15 @@ button {
   padding: 10px 16px;
   border-top: 1px solid var(--cd-border);
   background: var(--cd-surface-2, #f7f8fa);
+}
+
+.settings-error {
+  color: var(--cd-danger);
+  font-size: 11px;
+}
+
+.settings-window-foot .grow {
+  flex: 1 1 auto;
 }
 
 .sidebar {
@@ -2394,7 +2374,7 @@ html[data-theme='dark'] .app-shell {
 
 .external-app-row {
   display: grid;
-  grid-template-columns: 1fr 1.4fr 1fr 1fr auto;
+  grid-template-columns: 1fr 1.6fr 1fr auto;
   gap: 4px;
   margin-bottom: 4px;
 }
@@ -2405,6 +2385,23 @@ html[data-theme='dark'] .app-shell {
   padding: 0 4px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 3px;
+  font-size: 11px;
+}
+
+.external-app-command {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.external-app-command input {
+  flex: 1 1 auto;
+}
+
+.external-app-command .btn {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 6px;
   font-size: 11px;
 }
 

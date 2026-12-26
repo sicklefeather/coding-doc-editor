@@ -23,6 +23,7 @@ const api: CodingDocApi = {
   createDocument: (path?: string) => ipcRenderer.invoke('app:new-doc', path),
   openDocument: () => ipcRenderer.invoke('app:choose-doc'),
   openFolder: () => ipcRenderer.invoke('app:choose-folder'),
+  chooseExternalApp: () => ipcRenderer.invoke('app:choose-external-app'),
   readDocument: (path: string) => ipcRenderer.invoke('app:read-doc', path),
   saveDocument: (path: string, content: string) => ipcRenderer.invoke('app:save-doc', path, content),
 

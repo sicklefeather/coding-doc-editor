@@ -427,6 +427,8 @@ export interface CodingDocApi {
   openDocument(): Promise<OpenDocumentResult | null>
   /** 打开文件夹（需求 4.8.2）：返回用户选中的目录，取消返回 null */
   openFolder(): Promise<string | null>
+  /** 设置窗口「选择程序…」：选外部可执行文件路径，取消返回 null（DECISIONS #132） */
+  chooseExternalApp(): Promise<string | null>
   readDocument(path: string): Promise<OpenDocumentResult>
   saveDocument(path: string, content: string): Promise<{
     ok: boolean

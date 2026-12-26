@@ -14,6 +14,7 @@ const includeText = ref('')
 const excludeText = ref('')
 const mediaDirText = ref('images')
 const saving = ref(false)
+const saveError = ref('')
 const apps = ref<ExternalApp[]>([])
 
 function requestClose(): void { closeSettingsWindow() }
@@ -31,13 +32,27 @@ onMounted(() => {
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 function addApp(): void {
-  apps.value.push({ id: `app-${Date.now()}`, name: '', command: '', args: '{path}', extensions: [] })
+  apps.value.push({ id: `app-${Date.now()}`, name: '', command: '', args: '', extensions: [] })
 }
 function removeApp(index: number): void { apps.value.splice(index, 1) }
 function appExtensions(app: ExternalApp): string { return app.extensions.join(',') }
 function setAppExtensions(app: ExternalApp, event: Event): void {
   app.extensions = (event.target as HTMLInputElement).value
     .split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+}
+
+/** 点「选择…」挑 exe，自动填程序路径；drawio 顺带补默认名称与扩展名（DECISIONS #132） */
+async function pickAppCommand(index: number): Promise<void> {
+  const path = await window.codingdoc.chooseExternalApp()
+  const app = apps.value[index]
+  if (!path || !app) return
+  app.command = path
+  if (/drawio/i.test(path)) {
+    if (!app.name.trim()) app.name = 'drawio'
+    if (!app.extensions.length) app.extensions = ['.png', '.svg']
+  } else if (!app.name.trim()) {
+    app.name = path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') ?? ''
+  }
 }
 
 async function saveSettings(): Promise<void> {
@@ -50,8 +65,11 @@ async function saveSettings(): Promise<void> {
       excludeDirs: split(excludeText.value),
       mediaDir: mediaDirText.value.trim() || 'images'
     })
-    await window.codingdoc.saveExternalApps({ apps: apps.value })
+    // apps.value 是 Vue reactive Proxy，跨 Electron IPC 必须转纯对象（DECISIONS #133）
+    await window.codingdoc.saveExternalApps({ apps: JSON.parse(JSON.stringify(apps.value)) as ExternalApp[] })
     requestClose()
+  } catch (error) {
+    saveError.value = `保存失败：${(error as Error).message}`
   } finally {
     saving.value = false
   }
@@ -85,18 +103,22 @@ async function saveSettings(): Promise<void> {
           <button class="btn" data-action="add-external-app" @click="addApp">新增</button>
         </h3>
         <div v-for="(app, index) in apps" :key="app.id" class="external-app-row" :data-app-index="index">
-          <input v-model="app.name" placeholder="名称，如 Photoshop" :data-field="`app-name-${index}`" />
-          <input v-model="app.command" placeholder="命令或可执行路径" :data-field="`app-command-${index}`" />
-          <input v-model="app.args" placeholder="{path}" :data-field="`app-args-${index}`" />
+          <input v-model="app.name" placeholder="名称，如 drawio" :data-field="`app-name-${index}`" />
+          <div class="external-app-command">
+            <input v-model="app.command" placeholder="点右侧「选择…」挑程序" :data-field="`app-command-${index}`" />
+            <button type="button" class="btn" :data-action="`pick-app-command-${index}`" @click="pickAppCommand(index)">选择…</button>
+          </div>
           <input
-            :value="appExtensions(app)" placeholder=".png,.psd"
+            :value="appExtensions(app)" placeholder=".png,.svg"
             :data-field="`app-ext-${index}`" @change="setAppExtensions(app, $event)"
           />
           <button class="btn" :data-action="`remove-external-app-${index}`" @click="removeApp(index)">删除</button>
         </div>
-        <small class="settings-hint">参数模板用 {path} 表示文件绝对路径；同一扩展名可配置多个程序。</small>
+        <small class="settings-hint">「选择…」直接挑 exe 文件（免安装版也支持）；打开时会自动把当前右键的文件路径传给程序，无需填参数；drawio 的扩展名填 .png,.svg，同一扩展名可配多个程序。</small>
       </div>
       <footer class="settings-window-foot">
+        <small v-if="saveError" class="settings-error">{{ saveError }}</small>
+        <span class="grow" />
         <button class="btn" @click="requestClose">取消</button>
         <button class="btn primary" :disabled="saving" data-action="save-settings" @click="saveSettings">保存</button>
       </footer>

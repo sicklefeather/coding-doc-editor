@@ -7,7 +7,7 @@ import { nextTick, computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
 import { parentDir } from '@shared/workspace/paths'
-import { appsForExtension, type ExternalApp } from '@shared/external'
+import { appsForExtension, DRAWIO_APP_ID, type ExternalApp } from '@shared/external'
 import { useDocSession } from '@renderer/stores/docContext'
 import { clampMenuPos } from '@renderer/dom/menuPosition'
 
@@ -75,8 +75,6 @@ function changeFile(): void {
   emit('change-file')
 }
 
-const drawioApp = computed(() => apps.value.find((app) => /drawio/i.test(`${app.name} ${app.command}`)))
-
 async function open(appId?: string): Promise<void> {
   const result = await window.codingdoc.openExternal({
     projectRoot: root.value,
@@ -118,7 +116,10 @@ onMounted(async () => {
       value: props.value,
       base: props.base
     })
-    apps.value = appsForExtension(config, props.value)
+    const configured = appsForExtension(config, props.value)
+    const detected = appsForExtension({ apps: config.detected ?? [] }, props.value)
+    const seen = new Set(configured.map((item) => item.name.toLowerCase()))
+    apps.value = [...configured, ...detected.filter((item) => !seen.has(item.name.toLowerCase()))]
     isDrawio.value = detail.isDrawio === true
     info.value = detail.message ?? ''
   } catch (error) {
@@ -191,7 +192,7 @@ onBeforeUnmount(() => {
       <div class="resource-menu-sep" />
     </template>
 
-    <button v-if="isDrawio" type="button" data-action="open-drawio" @click="open(drawioApp?.id)">
+    <button v-if="isDrawio" type="button" data-action="open-drawio" @click="open(DRAWIO_APP_ID)">
       使用 drawio 打开
     </button>
     <div v-if="isDrawio" class="resource-menu-sep" />

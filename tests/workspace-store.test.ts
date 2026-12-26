@@ -532,6 +532,20 @@ describe('打开文件夹（需求 4.8.2）', () => {
     wrapper.unmount()
   })
 
+  it('工具栏不再重复显示项目根与「修改」按钮，状态栏仍显示项目根（DECISIONS #130）', async () => {
+    const { ws } = await freshWorkspace()
+    await ws.openPath(DOC_A, 'doc')
+    const { default: FreshApp } = await import('@renderer/App.vue')
+    const wrapper = mount(FreshApp)
+    await nextTick()
+
+    const toolbar = wrapper.find('.toolbar')
+    expect(toolbar.find('.root-chip').exists()).toBe(false)
+    expect(toolbar.findAll('button').some((btn) => btn.text() === '修改')).toBe(false)
+    expect(wrapper.find('.statusbar').text()).toContain('项目根：C:/proj')
+    wrapper.unmount()
+  })
+
   it('关闭文件夹只移除该顶层节点，其他文件夹保留', async () => {
     const { ws, bridge } = await freshWorkspace({ folderPick: GAME_ROOT })
     await ws.openFolderDialog()
@@ -639,6 +653,27 @@ describe('设置窗口（DECISIONS #112）', () => {
     expect(bridge.calls).toContain('saveWorkspaceSettings')
     expect(bridge.savedSettings[0]?.mediaDir).toBe('Assets/Textures')
     expect(wrapper.find('.settings-window').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('外部程序「选择…」挑 exe 自动填路径并补 drawio 默认配置（DECISIONS #132）', async () => {
+    const exe = 'D:\\Application\\drawio\\draw.io-24.7.17-windows-no-installer.exe'
+    const { bridge } = await freshWorkspace({ externalAppPick: exe })
+    const wrapper = mount(App)
+    await nextTick()
+    await wrapper.find('[data-activity="settings"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-action="add-external-app"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-action="pick-app-command-0"]').trigger('click')
+    await flushPromises()
+
+    expect(bridge.calls).toContain('chooseExternalApp')
+    expect((wrapper.find('[data-field="app-command-0"]').element as HTMLInputElement).value).toBe(exe)
+    expect((wrapper.find('[data-field="app-name-0"]').element as HTMLInputElement).value).toBe('drawio')
+    expect((wrapper.find('[data-field="app-ext-0"]').element as HTMLInputElement).value).toBe('.png,.svg')
+    await wrapper.find('[data-action="save-settings"]').trigger('click')
+    await flushPromises()
     wrapper.unmount()
   })
 

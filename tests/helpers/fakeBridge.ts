@@ -12,6 +12,7 @@ import type {
   CodingDocApi,
   CreateDocumentResult,
   LinkResult,
+  OpenExternalPayload,
   RootState,
   ThemeConfig
 } from '@shared/types'
@@ -23,6 +24,8 @@ export interface FakeBridgeOptions {
   createResult?: CreateDocumentResult
   /** 「打开文件夹」对话框返回的路径；null / 缺省表示取消 */
   folderPick?: string | null
+  /** 设置窗口「选择程序…」返回的可执行文件路径 */
+  externalAppPick?: string | null
   /** 自身含工程文件 / .git 的文件夹（打开时会被标成项目根） */
   projectFolders?: string[]
   /** 已确认的项目根；null 表示需要弹窗确认 */
@@ -65,6 +68,7 @@ export interface FakeBridgeOptions {
 
 export interface FakeBridge {
   calls: string[]
+  externalOpens: Array<{ appId?: string; value: string }>
   askCounts: number[]
   savedUi: PersistedUiState[]
   savedDocs: Array<{ path: string; content: string }>
@@ -84,6 +88,7 @@ function lookup(files: Record<string, string>, path: string): string | undefined
 
 export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
   const calls: string[] = []
+  const externalOpens: Array<{ appId?: string; value: string }> = []
   const askCounts: number[] = []
   const savedUi: PersistedUiState[] = []
   const savedDocs: Array<{ path: string; content: string }> = []
@@ -94,6 +99,7 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
 
   const record: FakeBridge = {
     calls,
+    externalOpens,
     askCounts,
     savedUi,
     savedDocs,
@@ -115,6 +121,10 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
     openFolder: async () => {
       calls.push('openFolder')
       return options.folderPick ?? null
+    },
+    chooseExternalApp: async () => {
+      calls.push('chooseExternalApp')
+      return options.externalAppPick ?? null
     },
     readDocument: async (path: string) => {
       calls.push(`readDocument:${path}`)
@@ -207,8 +217,9 @@ export function installFakeBridge(options: FakeBridgeOptions = {}): FakeBridge {
         message: options.resourceInfo?.message
       }
     },
-    openExternal: async () => {
+    openExternal: async (payload: OpenExternalPayload) => {
       calls.push('openExternal')
+      externalOpens.push({ appId: payload.appId, value: payload.value })
       return options.openResult ?? { ok: true }
     },
     readMarkdownFile: async () => {

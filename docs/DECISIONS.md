@@ -1115,3 +1115,60 @@
 - **决定**：`package.json` / `package-lock.json` 项目版本从 `0.1.3` 升到 `0.1.4`；README、需求文档、需求来源与取舍、功能设计文档的版本号与打包产物名（`CodingDoc-0.1.4-setup.exe`）同步。依赖版本不动。
 - **原因**：0.1.3 提交（9abd329）后累积 #123~#128 一批小修，用户要求清理代码 / 注释、完善文档并升版。
 - **影响**：版本线仍属 `0.1.x`（功能小修，不新增需求线）；`0.2.x` 约定不变。清理了死代码 `setTreeEditValue`、重复的目录对话框选项 / 失败结果构造 / 文件操作结果类型 / 拖拽源解析；修复了 `tests/workspace-store.test.ts` 的 `persistTimer` 泄漏（此前偶发 teardown 后 `window is not defined` 导致 `npm test` 退出码 1）；功能设计文档补 12.3 节「资源管理器文件移动 / 重命名与撤销」。
+
+## 130. 去掉顶部工具栏重复的项目根 chip 与「修改」按钮
+
+- **问题**：工具栏右上角的项目根 chip（`.root-chip`）与「修改」按钮和原生菜单「项目 → 修改项目根目录…」、状态栏右下角的项目根显示重复，白白占用工具栏空间。
+- **决定**：移除 `App.vue` 的 `.root-chip`、「修改」按钮及死函数 `onChangeRoot`，清掉 `styles.css` 中 `.root-chip` 三条样式；保留状态栏项目根显示与 `change-root` 菜单动作（`src/main/menu.ts` → `ws.handleMenuAction('change-root')` → `activeDoc.changeRoot()`）。功能设计文档工具栏表同步删除两行并补上入口说明。
+- **原因**：修改项目根与查看项目根都已有权威入口，工具栏是纯冗余。
+- **影响**：新增 1 项单测与 1 项真实浏览器 E2E 断言，确认工具栏不再有 chip / 修改按钮、状态栏仍显示项目根且原生菜单入口不变。验证：typecheck 三端全绿、`npm test` 530/530、build 成功、`npm run e2e` 111/111。
+
+## 131. 修复「使用 drawio 打开」退回 Windows 图片查看器
+
+- **问题**：插入 drawio 导出的 `*.drawio.png` 后，右键「使用 drawio 打开」首次弹 Windows「选择应用」，选 drawio 且勾「仅一次」能打开一次；再点同一项却变成 Windows 图片查看器。
+- **根因**：`ResourceContextMenu` 的「使用 drawio 打开」传 `drawioApp?.id`，用户未在「设置 → 外部程序」配置 drawio 时是 `undefined`；`openExternal` 找不到已配置程序就落到 `shell.openPath(abs)`（系统默认打开）。Windows「仅一次」不修改 `.png` 默认关联，所以第二次退回图片查看器。
+- **决定**：
+  1. `@shared/external.ts` 新增 `DRAWIO_APP_ID = '__drawio__'` 与 `drawioCandidates` / `detectDrawioCommand`（纯函数，注入 `exists` 便于单测），探测常见 draw.io 桌面版安装路径。
+  2. `ResourceContextMenu` 的「使用 drawio 打开」固定传 `DRAWIO_APP_ID`；`openExternal` 对该 id 优先用已配置的 drawio 程序（名称 / 命令含 `drawio`），否则用探测到的 `draw.io.exe` 显式 `spawn`，**绝不调用 `shell.openPath`**。
+  3. 找不到 draw.io 时返回明确提示「请在左下角「设置 → 外部程序」添加 drawio 并关联 .png / .svg」；「系统默认打开」行为不变。
+- **原因**：智能识别项承诺「用 drawio 打开」，必须显式指定可执行文件，不能依赖可能被「仅一次」左右的系统默认关联。
+- **影响**：draw.io 装在标准位置时开箱即用；非标准位置需在设置里登记一次 drawio 命令（扩展名含 `.png` / `.svg`），之后始终优先用它。`shell:true` 下含空格的可执行路径自动加引号（覆盖 `Program Files`）。新增 5 项主进程测试 + 1 项菜单传参断言。验证：typecheck 三端全绿、`npm test` 535/535、build 成功、`npm run e2e` 111/111。
+
+## 132. 设置窗口「选择程序…」免去手输可执行文件路径
+
+- **问题**：用户用免安装版 drawio（如 `D:\Application\drawio\draw.io-24.7.17-windows-no-installer.exe`），不在 #131 的常见安装路径里；设置窗口「外部程序」的「命令」要求手输完整路径，用户看不懂怎么填。
+- **决定**：新增 IPC `app:choose-external-app`（Windows 过滤 `exe/cmd/bat/com`），设置窗口每个外部程序行的「命令」旁加「选择…」按钮，点开系统文件对话框选中 exe 后自动填 `command`；若程序名含 `drawio`，顺带自动填 `name='drawio'`、`extensions=['.png','.svg']`，参数默认 `{path}`。
+- **原因**：免安装版位置任意，自动探测覆盖不了；图形化选文件比让用户理解「命令路径」门槛低得多。
+- **影响**：配置流程从「手打路径 + 记扩展名格式」简化为「点一次选择 exe + 保存」。验证：typecheck 三端全绿、`npm test` 536/536、build 成功、`npm run e2e` 111/111。
+
+## 133. 修复设置窗口保存外部程序「点了没反应」
+
+- **问题**：用户按 #132 添加 drawio 外部程序并点「保存」，界面毫无反应；检查本地 electron-store 发现 `externalApps.apps` 仍为 `[]`。
+- **根因**：`SettingsWindow.saveSettings` 把 Vue `ref` 的 `apps.value`（响应式 Proxy 数组）直接传给 `window.codingdoc.saveExternalApps`，Electron IPC 结构化克隆抛 `An object could not be cloned`（与 #127 同类问题）；`saveSettings` 没有 `catch`，异常被吞掉、窗口不关闭也不提示。fakeBridge 单测绕开真实 IPC，没发现。
+- **决定**：`saveExternalApps` 前用 `JSON.parse(JSON.stringify(apps.value))` 转纯对象；`saveSettings` 加 `catch` 把错误显示到窗口底部 `.settings-error`，不再静默失败；E2E 新增真实 Electron 断言（打开设置 → 新增 drawio 程序 → 保存 → 校验窗口已关闭且 `getExternalApps()` 含该条目），并让阶段 8 图片加载检查改为轮询就绪而非固定 500ms。
+- **原因**：凡是把 reactive state 传给 `ipcRenderer.invoke` 都必须先转纯对象；保存失败必须给用户可见反馈。
+- **影响**：配置保存恢复正常。验证：typecheck 三端全绿、`npm test` 536/536、build 成功、`npm run e2e` 112/112（新增 1 项真实保存断言）。
+
+## 134. 设置窗口隐藏外部程序 `{path}` 参数列
+
+- **问题**：用户看到「参数」列预填 `{path}`，困惑「要打开的文件不是固定的吗，为什么要有这个」。
+- **原因**：`{path}` 是运行时占位符，每次右键的文件都不同，启动外部程序时要替换成当次文件绝对路径；但常见程序（drawio 等）都只需把路径作为最后一个参数，这一列对普通用户是多余的技术细节。
+- **决定**：设置窗口移除「参数」输入框，新增程序默认 `args=''`；底层 `ExternalApp.args` 与 `renderArgs` 保留兼容既有配置，无占位符时自动追加当前文件路径；提示文案改成人话，网格列数 5 → 4。
+- **影响**：配置外部程序只需「名称 / 程序路径 / 扩展名」三项。验证：typecheck 全绿、`npm test` 536/536、build 成功、`npm run e2e` 113/113（新增 1 项断言确认界面无 `{path}` 列且保存后 `args=''`）。
+
+## 135. Krita 免配置自动探测 + 空参数兜底路径引号
+
+- **问题**：用户问「krita 能不能也搞进去」，承接 #131 的安装版 drawio 免配置探测。Krita 没有类似 drawio PNG `mxfile` 的文件特征，不能做顶层智能识别项；但装在默认位置时同样可以免配置。
+- **决定**：
+  1. `@shared/external.ts` 新增 `KRITA_APP_ID = '__krita__'`、`kritaCandidates`（`%PROGRAMFILES%/Krita (x64)/bin/krita.exe`、`Krita/bin/krita.exe`、`%LOCALAPPDATA%/Programs/Krita/bin/krita.exe` 等）与 `detectBuiltinApps`；`ExternalAppsConfig.detected` 为仅 IPC 返回、不持久化的内置程序列表。
+  2. `external:apps-get` 附带 `detected`；右键「打开方式 ▸」把用户配置与探测到的内置程序合并（按名称去重，用户配置优先），点击内置项传 `KRITA_APP_ID`。
+  3. `openExternal` 对内置 id 显式启动探测到的 exe，找不到时明确提示配置，绝不退回 `shell.openPath`；`renderArgs` 的 args 兜底由 `??` 改 `||`，空参数时也走 `'{path}'` 以给含空格路径加引号。
+- **原因**：Krita 与普通图片无绑定特征，放「打开方式」子菜单最自然；空参数不加引号会导致含空格的项目路径启动失败（#134 引入空参数后暴露）。
+- **影响**：安装版 Krita 在默认位置开箱即用；免安装/自定义位置仍走设置里「选择…」登记一次。新增 3 项主进程测试 + 2 项菜单测试 + 1 项 E2E 断言。验证：typecheck 全绿、`npm test` 541/541、build 成功、`npm run e2e` 114/114。
+
+## 136. 内置程序探测扩展到所有本地盘（D 盘安装免配置）
+
+- **问题**：用户指出「只能识别 C 盘的吗，我确实安装在 d 盘」；实际位置 `D:/Application/Krita/bin/krita.exe`，#135 的候选路径只覆盖 C 盘标准位置，探测结果为空。
+- **决定**：新增主进程 `src/main/external/detect.ts`：`localDriveRoots` 枚举 `C:`~`Z:` 中存在的盘，`findInstallDirs` 在各盘根与常见软件容器（`Program Files`、`Application`、`Apps`、`Software`、`Programs`、`Tools` 等）下浅层扫描名字含 `krita` / `drawio` 的一级目录（最多两层、不做全盘递归，进程内缓存一次）；结果作为 `extraDirs` 传给 `@shared/external` 的 `kritaCandidates` / `drawioCandidates` / `detectBuiltinApps`，拼出 `{dir}/bin/krita.exe`、`{dir}/krita.exe` 等候选。
+- **原因**：用户习惯把软件装在 D 盘自定义目录（和免安装版 drawio 一样），只扫 C 盘系统路径覆盖不到；浅层扫描可控且无需用户手填路径。
+- **影响**：`D:/Application/Krita/bin/krita.exe` 等 D 盘位置现在开箱即用，drawio 同样受益；单测用注入的 exists/list 隔离本机安装情况，不依赖特定机器。验证：typecheck 全绿、`npm test` 543/543、build 成功、`npm run e2e` 114/114（真实 Electron 探测到 D 盘 Krita）。
