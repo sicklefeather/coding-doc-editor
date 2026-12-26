@@ -16,11 +16,16 @@ string id(control="combo", source="本Mod=data:items.id", allowCustom=true);
 string name;
 List<int> ignores;
 </datadef>
-<data class="Item" name="items" lang="c#" readwrite="rw">
-| name | id   |
-| ---- | ---- |
-| 木剑 | it_1 |
-</data>
+<datatable class="Item" name="items" lang="c#" readwrite="rw">
+  <header>
+    <cell>name</cell>
+    <cell>id</cell>
+  </header>
+  <row>
+    <cell>木剑</cell>
+    <cell>it_1</cell>
+  </row>
+</datatable>
 <datadef name="Drop" lang="c#">
 string itemId(control="combo", source="本Mod=data:items.id", allowCustom=true);
 int count;
@@ -61,7 +66,7 @@ describe('DSL 编辑器（需求 6.4 / 4.5.3）', () => {
     await nextTick()
     expect(session.state.source).toContain('int price;')
     expect(session.state.source.startsWith(`<h1>数据</h1>\n${oldClass}`)).toBe(true)
-    expect(session.state.source).toContain('| 木剑 | it_1 |') // data 表未动
+    expect(session.state.source).toContain('<cell>木剑</cell>') // datatable 表未动
   })
 
   it('输入即校验：重复字段 / 不支持类型标记并可点击跳行', async () => {
@@ -118,7 +123,7 @@ describe('数据表与候选项（需求 6.3 / 6.5）', () => {
   })
 
   it('改单元格只写目标 data 节点，表头字段校验提示', async () => {
-    const { session } = prepare(DOC.replace('| name | id   |', '| name | extra |'))
+    const { session } = prepare(DOC.replace('    <cell>id</cell>', '    <cell>extra</cell>'))
     const wrapper = mount(DocumentView, { props: { session } })
     await nextTick()
     expect(wrapper.text()).toContain('缺少字段')
@@ -149,7 +154,7 @@ describe('数据表与候选项（需求 6.3 / 6.5）', () => {
 
   it('代码来源失效时跳过但 options 仍可用；全部失效退化为普通文本框', async () => {
     const { session } = prepare(
-      '<datadef name="A" lang="c#">\nstring id(control="combo", source="Bad.Type", options="a,b", allowCustom=true);\n</datadef>\n<data class="A" name="rows" lang="c#" readwrite="rw">\n| id  |\n| --- |\n| a   |\n</data>'
+      '<datadef name="A" lang="c#">\nstring id(control="combo", source="Bad.Type", options="a,b", allowCustom=true);\n</datadef>\n<datatable class="A" name="rows" lang="c#" readwrite="rw">\n  <header>\n    <cell>id</cell>\n  </header>\n  <row>\n    <cell>a</cell>\n  </row>\n</datatable>'
     )
     const wrapper = mount(DocumentView, { props: { session } })
     await flushPromises()
@@ -157,29 +162,70 @@ describe('数据表与候选项（需求 6.3 / 6.5）', () => {
     expect(wrapper.find('datalist').findAll('option').map((node) => node.attributes('value'))).toEqual(['a', 'b'])
   })
 
-  it('编辑模式插入 data 时按已有 datadef 生成完整表头（DECISIONS #97）', async () => {
+  it('编辑模式插入 datatable 时弹窗选 datadef 并生成完整表头（DECISIONS #97/#142）', async () => {
     const src = '<datadef name="Item" lang="c#">\nstring id;\nstring name;\nint price;\nstring[] tags;\nItemStats stats;\n</datadef>'
     const { session } = prepare(src)
     const wrapper = mount(DocumentView, { props: { session } })
     await flushPromises()
-    await wrapper.find('select.tb-insert').setValue('data')
+    await wrapper.find('select.tb-insert').setValue('datatable')
+    await flushPromises()
+    expect(wrapper.find('[data-action="datadef-picker"]').exists()).toBe(true)
+    await wrapper.find('[data-action="datadef-picker-confirm"]').trigger('click')
     await flushPromises()
     // 插入的表格带出 id/name/price 三列，跳过数组与嵌套字段
-    expect(session.state.source).toMatch(/\|\s*id\s*\|\s*name\s*\|\s*price\s*\|/)
-    expect(session.state.source).not.toContain('| tags |')
-    expect(session.state.source).not.toContain('| stats |')
+    expect(session.state.source).toContain('<cell>id</cell>')
+    expect(session.state.source).toContain('<cell>name</cell>')
+    expect(session.state.source).toContain('<cell>price</cell>')
+    expect(session.state.source).not.toContain('<cell>tags</cell>')
+    expect(session.state.source).not.toContain('<cell>stats</cell>')
     expect(session.state.source).toContain('class="Item"')
   })
 
   it('已有表格可通过「补齐缺失字段」按钮按 datadef 加列（DECISIONS #97）', async () => {
-    const src = '<datadef name="Item" lang="c#">\nstring id;\nstring name;\nint price;\n</datadef>\n<data class="Item" name="items" lang="c#" readwrite="rw">\n| id  |\n| --- |\n| it1 |\n</data>'
+    const src = '<datadef name="Item" lang="c#">\nstring id;\nstring name;\nint price;\n</datadef>\n<datatable class="Item" name="items" lang="c#" readwrite="rw">\n  <header>\n    <cell>id</cell>\n  </header>\n  <row>\n    <cell>it1</cell>\n  </row>\n</datatable>'
     const { session } = prepare(src)
     const wrapper = mount(DocumentView, { props: { session } })
     await flushPromises()
     expect(wrapper.text()).toContain('缺少字段：name、price')
     await wrapper.find('.fill-fields').trigger('click')
     await flushPromises()
-    expect(session.state.source).toMatch(/\|\s*id\s*\|\s*name\s*\|\s*price\s*\|/)
-    expect(session.state.source).toMatch(/\|\s*it1\s*\|\s*\|\s*\|/)
+    expect(session.state.source).toContain('<cell>id</cell>')
+    expect(session.state.source).toContain('<cell>name</cell>')
+    expect(session.state.source).toContain('<cell>price</cell>')
+    expect(session.state.source).toContain('<cell>it1</cell>')
+  })
+
+  it('datatable 右键行操作与 null 切换（DECISIONS #142）', async () => {
+    const { session } = prepare()
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.find('.data-table tbody td').trigger('contextmenu', { clientX: 100, clientY: 100 })
+    await flushPromises()
+    expect(wrapper.find('.datatable-context-menu').exists()).toBe(true)
+    await wrapper.find('.datatable-context-menu [data-action="setNull"]').trigger('click')
+    await flushPromises()
+    expect(session.state.source).toContain('<cell null="1" />')
+
+    await wrapper.find('.data-table tbody td').trigger('contextmenu', { clientX: 100, clientY: 100 })
+    await wrapper.find('.datatable-context-menu [data-action="insertRowBelow"]').trigger('click')
+    await flushPromises()
+    expect((session.state.source.match(/<row>/g) ?? []).length).toBe(2)
+
+    await wrapper.find('.data-table tbody td').trigger('contextmenu', { clientX: 100, clientY: 100 })
+    expect(wrapper.find('.datatable-context-menu [data-action="moveRowUp"]').attributes('disabled')).toBeDefined()
+    await wrapper.find('.datatable-context-menu [data-action="removeTable"]').trigger('click')
+    await flushPromises()
+    expect(session.state.source).not.toContain('<datatable')
+  })
+
+  it('编辑模式可切换 datatable 的 datadef 并对齐列（DECISIONS #142）', async () => {
+    const { session } = prepare()
+    const wrapper = mount(DocumentView, { props: { session } })
+    await flushPromises()
+    await wrapper.find('[data-action="datatable-class"]').setValue('Drop')
+    await flushPromises()
+    expect(session.state.source).toContain('class="Drop"')
+    expect(session.state.source).toContain('<cell>itemId</cell>')
+    expect(session.state.source).toContain('<cell>count</cell>')
   })
 })

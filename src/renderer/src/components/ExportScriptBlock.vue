@@ -66,7 +66,7 @@ const completions = computed(() => {
   for (const tableName of inputNames.value) {
     out.push({ label: `input.${tableName}`, insertText: `input.${tableName}`, detail: '导出输入表' })
     const data = session.parsed.value.nodes.find(
-      (node) => node.type === 'element' && node.tag === 'data' && getAttr(node, 'name') === tableName
+      (node) => node.type === 'element' && node.tag === 'datatable' && getAttr(node, 'name') === tableName
     )
     if (!data || data.type !== 'element' || data.raw === undefined) continue
     const table = parseTable(data.raw, tableName, getAttr(data, 'class') ?? '')

@@ -61,7 +61,7 @@ describe('rewriteDocPaths', () => {
     '<video path=\'Images/intro.mp4\' />',
     '<linkfile path="Scripts/Config.js" lang="js" />',
     '<linkfield path="Scripts/Config.js" name="Config.MaxHp" lang="js" />',
-    '<data path="Exports/table.json" name="T" class="D" />',
+    '<datatable path="Exports/table.json" name="T" class="D" />',
     '<flow path="Data/flow.json" name="F" />',
     '<exportscript path="Exports/out.js" />',
     '<code path="Images/hero.png"><![CDATA[var p = "Images/hero.png";]]></code>'
@@ -87,7 +87,7 @@ describe('rewriteDocPaths', () => {
     ])
     expect(out.content).toContain('<linkfile path="Source/Config.js" lang="js" />')
     expect(out.content).toContain('<linkfield path="Source/Config.js" name="Config.MaxHp" lang="js" />')
-    expect(out.content).toContain('<data path="Out/table.json"')
+    expect(out.content).toContain('<datatable path="Out/table.json"')
     expect(out.content).toContain('<flow path="Graphs/flow.json"')
     expect(out.content).toContain('<exportscript path="Out/out.js" />')
     expect(parseStillValid(out.content)).toBe(true)

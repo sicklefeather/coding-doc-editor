@@ -138,7 +138,7 @@ describe('普通富文本表格 <table>（DECISIONS #92）', () => {
 
   it('table 与 data 互不混淆：导出/候选只认 tag===data', () => {
     const parsed = parseDocument('<table><tr><td>x</td></tr></table>')
-    expect(parsed.nodes.filter((n) => n.type === 'element' && (n as DocElement).tag === 'data')).toHaveLength(0)
+    expect(parsed.nodes.filter((n) => n.type === 'element' && (n as DocElement).tag === 'datatable')).toHaveLength(0)
   })
 })
 

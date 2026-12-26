@@ -39,7 +39,7 @@ import {
   toggleList
 } from '@shared/doc/edit'
 import {
-  snippetFor, dataSnippetForDoc, mediaSnippetFor, MEDIA_PICK,
+  snippetFor, datatableSnippetForDoc, mediaSnippetFor, MEDIA_PICK,
   SNIPPET_GROUPS, type SnippetKind
 } from '@shared/doc/snippets'
 
@@ -462,7 +462,7 @@ describe('块级操作（需求 4.9.1）', () => {
 describe('插入菜单骨架（需求 4.9.2）', () => {
   const kinds = SNIPPET_GROUPS.flatMap((group) => group.items.map((item) => item.kind))
 
-  it('data 骨架按已有 datadef 字段生成，数组 / 嵌套字段跳过（DECISIONS #97）', () => {
+  it('datatable 骨架按已有 datadef 字段生成，数组 / 嵌套字段跳过（DECISIONS #97/#142）', () => {
     const src = `<datadef name="Item" lang="c#">
 string id;
 string name;
@@ -472,21 +472,22 @@ image icon(base="Assets/Resources", keepExt=false);
 string[] tags;
 ItemStats stats;
 </datadef>`
-    const snippet = dataSnippetForDoc(parseDocument(src))
-    expect(snippet).toContain('<data class="Item"')
-    expect(snippet).toContain('| id | name | price | rarity | icon |')
+    const snippet = datatableSnippetForDoc(parseDocument(src))
+    expect(snippet).toContain('<datatable class="Item"')
+    expect(snippet).toContain('<cell>id</cell>')
+    expect(snippet).toContain('<cell>icon</cell>')
     expect(snippet).not.toContain('tags')
     expect(snippet).not.toContain('stats')
     // 生成的骨架本身语法合法、表头与 datadef 无缺失
-    const parsed = parseDocument(snippet)
+    const parsed = parseDocument(snippet!)
     expect(parsed.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(0)
     const dataEl = parsed.nodes[0] as DocElement
     const table = parseTable(dataEl.raw ?? '', 'items', 'Item')
     expect(tableHeaderIssues(table, parseDsl(src.split('\n').slice(1, -1).join('\n'), 'c#', 'Item').fields).missing).toHaveLength(0)
   })
 
-  it('文档没有 datadef 时 data 骨架退回静态两列', () => {
-    expect(dataSnippetForDoc(parseDocument('<h1>无结构定义</h1>'))).toBe(snippetFor('data'))
+  it('文档没有 datadef 时 datatable 骨架返回 null（插入时提示先建 datadef）', () => {
+    expect(datatableSnippetForDoc(parseDocument('<h1>无结构定义</h1>'))).toBeNull()
   })
 
   it('媒体骨架用选中路径，按类型带控件与扩展名过滤（DECISIONS #103）', () => {
@@ -572,7 +573,7 @@ ItemStats stats;
       'linkenum',
       'linkfield',
       'datadef',
-      'data',
+      'datatable',
       'img',
       'audio',
       'video',

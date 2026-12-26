@@ -50,7 +50,7 @@ describe('基础模板内容（任务书 6.1）', () => {
     walkNodes(parsed.nodes, (node) => {
       if (node.type === 'element') tags.add(node.tag)
     })
-    for (const tag of ['h1', 'p', 'linkfield', 'datadef', 'data']) {
+    for (const tag of ['h1', 'p', 'linkfield', 'datadef', 'datatable']) {
       expect(tags.has(tag), `模板缺少 <${tag}>`).toBe(true)
     }
   })
@@ -78,7 +78,7 @@ describe('基础模板内容（任务书 6.1）', () => {
 
   it('datadef 与 data 是互相呼应的骨架（class 指向结构名）', () => {
     const [datadef] = elementsByTag('datadef')
-    const [data] = elementsByTag('data')
+    const [data] = elementsByTag('datatable')
     expect(attrOf(datadef!, 'name')).toBe('Item')
     expect(attrOf(datadef!, 'lang')).toBe('c#')
     expect(attrOf(data!, 'class')).toBe(attrOf(datadef!, 'name'))

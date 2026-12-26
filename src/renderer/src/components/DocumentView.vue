@@ -12,7 +12,7 @@ import type { DocSession } from '@renderer/stores/doc'
 import type { TxtStyle } from '@shared/doc/edit'
 import { parentDir } from '@shared/workspace/paths'
 import {
-  snippetFor, dataSnippetForDoc, mediaSnippetFor, MEDIA_PICK,
+  snippetFor, dataDefNames, datatableSnippetForDoc, mediaSnippetFor, MEDIA_PICK,
   type SnippetKind, type MediaKind
 } from '@shared/doc/snippets'
 import {
@@ -177,6 +177,9 @@ function applyCode(): void {
   props.session.requestCaret(outcome.focusStart ?? current.nodeStart, 0)
 }
 
+const pickerDefNames = ref<string[]>([])
+const pickerSelected = ref('')
+
 async function insert(kind: SnippetKind): Promise<void> {
   const current = selection.value
   // linkfield / 行内代码是行内元素：插在当前块的光标处，前后文字留在同一行
@@ -198,13 +201,26 @@ async function insert(kind: SnippetKind): Promise<void> {
     }
     snippet = mediaSnippetFor(mediaKind, result.fullPath)
     if (result.copied) note(`图片在项目外，已复制到 ${result.fullPath}`)
-  } else if (kind === 'data') {
-    // data 表格按文档里已有的 datadef 字段生成表头，避免插入后只剩骨架的 id/name 两列（DECISIONS #97）
-    snippet = dataSnippetForDoc(props.session.parsed.value)
+  } else if (kind === 'datatable') {
+    // 插入数据表先选 datadef，按它的可填写字段生成表头（DECISIONS #142）
+    pickerDefNames.value = dataDefNames(props.session.parsed.value)
+    if (pickerDefNames.value.length === 0) {
+      note('请先插入 datadef 结构定义')
+      return
+    }
+    pickerSelected.value = pickerDefNames.value[0]
+    return
   } else {
     snippet = snippetFor(kind)
   }
+  applySnippet(snippet, inline, current)
+}
 
+function applySnippet(
+  snippet: string,
+  inline: boolean,
+  current: BlockSelection | null
+): void {
   const outcome = props.session.insertSnippet(
     snippet,
     current ? { nodeStart: current.nodeStart, offset: current.from } : null,
@@ -221,6 +237,13 @@ async function insert(kind: SnippetKind): Promise<void> {
   if (outcome.focusStart !== undefined) {
     props.session.requestCaret(outcome.focusStart, outcome.focusOffset ?? 0)
   }
+}
+
+function confirmDatadef(): void {
+  const name = pickerSelected.value
+  pickerDefNames.value = []
+  const snippet = datatableSnippetForDoc(props.session.parsed.value, name) ?? snippetFor('datatable')
+  applySnippet(snippet, false, selection.value)
 }
 
 function undo(): void {
@@ -323,6 +346,28 @@ onBeforeUnmount(() => {
         </p>
 
         <NodeView v-for="(node, index) in session.parsed.value.nodes" :key="index" :node="node" />
+      </div>
+    </div>
+
+    <div v-if="pickerDefNames.length" class="modal-backdrop" @click.self="pickerDefNames = []">
+      <div class="settings-window datadef-picker" data-action="datadef-picker">
+        <div class="settings-window-head">
+          <span class="settings-window-title">选择 datadef</span>
+          <button class="settings-window-close" @click="pickerDefNames = []">×</button>
+        </div>
+        <div class="settings-window-body">
+          <label class="settings-field">
+            数据表结构（决定 class 与初始列）
+            <select v-model="pickerSelected" data-action="datadef-picker-select">
+              <option v-for="defName in pickerDefNames" :key="defName" :value="defName">{{ defName }}</option>
+            </select>
+          </label>
+        </div>
+        <footer class="settings-window-foot">
+          <span class="grow" />
+          <button class="btn" @click="pickerDefNames = []">取消</button>
+          <button class="btn primary" data-action="datadef-picker-confirm" @click="confirmDatadef">插入</button>
+        </footer>
       </div>
     </div>
   </div>

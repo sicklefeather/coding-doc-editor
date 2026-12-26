@@ -3,13 +3,13 @@
 独立桌面编辑器：打开 `.codingdoc` 纯文本文件，提供「源代码模式 / 编辑模式 / 阅读模式」三视图，
 把自定义标签渲染成可编辑控件，用户改完保存后，把改动**精确同步回真实 JS / C# 源文件**。
 
-- 当前版本：**v0.1.5**（`0.1.x` 只做小修小补、功能不变；较大变动从 `0.2.x` 起）
+- 当前版本：**v0.2.0**（`0.1.x` 已冻结于 `v0.1.5`；`0.2.x` 起按新版本文档实施）
 - 主题：工具栏「主题」下拉切浅色 / 深色，整个界面（含源码编辑器）跟随切换；无自定义主题（见 DECISIONS #121）
 - 仓库地址：GitHub [sicklefeather/coding-doc-editor](https://github.com/sicklefeather/coding-doc-editor) ｜ Gitee [x_aop_ng/coding-doc-editor](https://gitee.com/x_aop_ng/coding-doc-editor)
-- 需求（做什么）：[需求文档](./docs/需求文档/需求文档.md)
+- 需求（做什么）：[0.2 需求文档](./docs/0.2/需求文档.md)（0.1 线已冻结：[0.1 需求文档](./docs/需求文档/需求文档.md)）
 - **读 / 改 .codingdoc 前先看**：[标签速查：源码 ↔ 显示](#tag-cheatsheet) —— 源码标签 ↔ 界面实际显示的映射（本文件下方，AI 尤其要看）
-- **需求来源与取舍（改代码前先看）**：[docs/需求文档/需求来源与取舍.md](./docs/需求文档/需求来源与取舍.md)
-- 功能设计（怎么实现，代码照此实施）：[功能设计文档](./docs/功能设计文档.md)
+- **需求来源与取舍（改代码前先看）**：[docs/需求文档/需求来源与取舍.md](./docs/需求文档/需求来源与取舍.md)（0.1 线索引；0.2 变更见 0.2 需求文档与 DECISIONS #142）
+- 功能设计（怎么实现，代码照此实施）：[0.2 功能设计文档](./docs/0.2/功能设计文档.md)（0.1 线：[0.1 功能设计文档](./docs/功能设计文档.md)）
 - 未完成 / 已知问题：[docs/待办事项.md](./docs/待办事项.md)
 - 设计决定记录：[docs/DECISIONS.md](./docs/DECISIONS.md)
 
@@ -22,7 +22,7 @@ cd coding-doc-editor
 npm install
 
 npm run dev      # 开发模式：开窗口（Vite HMR + Electron）
-npm run build    # 类型检查 + 构建 + 打包 → release/CodingDoc-0.1.5-setup.exe
+npm run build    # 类型检查 + 构建 + 打包 → release/CodingDoc-0.2.0-setup.exe
 npm test         # 单元测试 / 集成测试（引擎 + IPC 服务 + 目录扫描 + 布局状态机 + 大纲 + 编辑引擎 + 渲染）
 npm run e2e      # 端到端冒烟：真实 Electron，跑「新建→落盘→打开→探测」「改值→写回」「两个文档→分屏→重启恢复」「编辑模式加粗→保存→阅读只读」
 ```
@@ -42,7 +42,7 @@ npm run e2e      # 端到端冒烟：真实 Electron，跑「新建→落盘→�
 > **这一章是源码 ↔ 显示的速查手册**（尤其给 AI 看），不是产品需求。它回答一个问题：`.codingdoc` 里的一行**原始文本**，在编辑器界面上**实际长什么样、能怎么改、改了写到哪里**。
 > 当你要修改 `.codingdoc` 文档、或理解用户描述的界面现象时，先查这里，把「源码标签」翻译成「用户看到的东西」，避免把标签当成普通 HTML、或改错地方。
 >
-> 产品需求见[《需求文档》](./docs/需求文档/需求文档.md)，需求来源与取舍见[《需求来源与取舍》](./docs/需求文档/需求来源与取舍.md)，实现细节见[《功能设计文档》](./docs/功能设计文档.md)，决策论证见 [DECISIONS.md](./docs/DECISIONS.md)。
+> 产品需求见[《0.2 需求文档》](./docs/0.2/需求文档.md)，历史需求来源与取舍见[《需求来源与取舍》](./docs/需求文档/需求来源与取舍.md)，实现细节见[《0.2 功能设计文档》](./docs/0.2/功能设计文档.md)，决策论证见 [DECISIONS.md](./docs/DECISIONS.md)。
 
 ---
 
@@ -160,21 +160,31 @@ image icon(base="Assets/Resources", keepExt=false);
 - `locked="1"` 整段锁定，编辑模式可临时解锁；
 - 字段选项常见：`control`（combo/select）、`source`、`options`、`allowCustom`、`base`、`keepExt`。
 
-#### 3.2 `data` —— 数据表（可视化表格）
+#### 3.2 `datatable` —— 数据表（可视化表格）
 
 ```xml
-<data class="Item" name="items" readwrite="rw" lang="c#">
-| id    | name | price | rarity | icon           |
-| ----- | ---- | ----- | ------ | -------------- |
-| it_1  | 木剑 | 10    | common | Icons/wood.png |
-| it_2  | 铁剑 | 50    | rare   | Icons/iron.png |
-</data>
+<datatable class="Item" name="items" readwrite="rw" lang="c#">
+  <header>
+    <cell>id</cell>
+    <cell>name</cell>
+    <cell>price</cell>
+    <cell>rarity</cell>
+    <cell>icon</cell>
+  </header>
+  <row>
+    <cell>it_1</cell>
+    <cell>木剑</cell>
+    <cell>10</cell>
+    <cell>common</cell>
+    <cell>Icons/wood.png</cell>
+  </row>
+</datatable>
 ```
 
-**显示**：一个**可视化表格**——表头是 datadef 里定义的字段，单元格是按字段类型渲染的输入框 / 下拉 / 资源选择器。表头有 `data` 标签、`class`、行数、`读写/只读` 徽章、导出路径输入框、导出 / 全屏 / 展开按钮。
+**显示**：一个**可视化表格**——表头是 datadef 里定义的字段，单元格是按字段类型渲染的输入框 / 下拉 / 资源选择器。表头有 `datatable` 标签、`class` 下拉（可切换 datadef）、行数、`读写/只读` 徽章、导出路径输入框、导出 / 全屏 / 展开按钮。
 
-- `class` 指向 datadef 的 `name`，表头要与字段一一对应；
-- 单元格改动 → 保存时写回这段 Markdown 表格原文；
+- `class` 指向 datadef 的 `name`，`<header>` 要与字段一一对应；编辑模式插入 / 切换 datadef 时自动按字段生成表头；
+- 内部是 XML 表格（`<header>/<row>/<cell>`，由标签树解析），单元格改动 → 保存时写回这段 XML 原文；`<cell null="1" />` 表示 null（导出 JSON 为 `null`），`<cell></cell>` 表示空字符串；右键单元格可「设为 null / 取消 null」以及上/下插入行、上/下移行、删除该行、删除该表格；
 - 超过 10 行默认折叠（点「展开全部 N 行」展开）；可全屏查看（Esc 退出），都只影响显示；
 - 顶部 `path` 是导出路径，点「导出」生成 JSON。
 
@@ -191,7 +201,7 @@ image icon(base="Assets/Resources", keepExt=false);
 **显示**：一个普通可视化表格，用于需求说明里的对比表 / 说明表。表头信息条显示 `table` 标签、行列数与「全屏」按钮（阅读 / 编辑都可全屏看大表、Esc 退出）；编辑模式**右键单元格**弹出菜单（上/下插入行、左/右插入列、上/下移行、左/右移列、删除该行/列/该表格），所有行列操作都在这里。
 
 - **单元格是富文本**：和正文段落用同一套行内元素——`<txt>`（加粗 / 颜色 / 字号等）、`<code inline="1">`、`<linkfield>` 胶囊、`<img>` 图片都能放，编辑模式可直接改文字。
-- **与 `<data>` 的关键区别**：`table` 不绑定 datadef、不做类型控件 / 候选、**不参与导出、不写回代码文件**——只改 `.codingdoc` 自身文本。`<data>` 是数值配置表，要写回源码 / 导出 JSON。
+- **与 `<datatable>` 的关键区别**：`table` 不绑定 datadef、不做类型控件 / 候选、**不参与导出、不写回代码文件**——只改 `.codingdoc` 自身文本。`<datatable>` 是数值配置表，要写回源码 / 导出 JSON。
 - 结构固定为 `table > tr > th/td`；不要写 Markdown 管道表格（`| --- |`），那不是本标签的语法。
 
 #### 3.3 `exportscript` —— 导出转换脚本
@@ -252,17 +262,17 @@ image icon(base="Assets/Resources", keepExt=false);
 
 | 属性 | 出现于 | 作用 |
 | --- | --- | --- |
-| `readwrite` | 所有 `link*`、`data`、`flow` | `r` 只读 / `rw` 读写；默认 `r` |
-| `lang` | 所有 `link*`、`datadef`、`data`、`flow`、`code` | `c#` / `js`（代码块可其它语言名） |
+| `readwrite` | 所有 `link*`、`datatable`、`flow` | `r` 只读 / `rw` 读写；默认 `r` |
+| `lang` | 所有 `link*`、`datadef`、`datatable`、`flow`、`code` | `c#` / `js`（代码块可其它语言名） |
 | `path` | `linkfile`、JS `linkfield`、`img/audio/video`、导出相关 | 相对项目根的路径；C# 关联不写 |
-| `name` | `linkfield`/`linkclass`/`linkstruct`/`linkenum`、`datadef`、`data` | 符号定位名 / 结构名 / 表名 |
-| `class` | `data` | 指向 datadef 的 name |
-| `locked` | `datadef`、`data` | `1` 锁定防误改，编辑模式可临时解锁 |
+| `name` | `linkfield`/`linkclass`/`linkstruct`/`linkenum`、`datadef`、`datatable` | 符号定位名 / 结构名 / 表名 |
+| `class` | `datatable` | 指向 datadef 的 name |
+| `locked` | `datadef`、`datatable` | `1` 锁定防误改，编辑模式可临时解锁 |
 | `bold`/`italic`/`underline`/`strike`/`color`/`bg`/`size`/`font` | `txt` | 行内样式 |
 | `inline` | `code` | `1` 表示为行内代码而非代码块 |
 | `width`/`height`/`align`/`caption`/`controls` | 媒体 | 显示尺寸 / 对齐 / 图注 / 播放控件 |
 
-> 解析器只认[《需求文档》](./docs/需求文档/需求文档.md)定义的标签与属性。未知标签不会被静默丢弃，而是在界面显示成「未知标签 … 已按原文保留」的提示块。
+> 解析器只认[《0.2 需求文档》](./docs/0.2/需求文档.md)与冻结的 [0.1 需求文档](./docs/需求文档/需求文档.md)定义的标签与属性。未知标签不会被静默丢弃，而是在界面显示成「未知标签 … 已按原文保留」的提示块。
 
 ---
 
@@ -297,11 +307,18 @@ string id;
 string name;
 int price;
 </datadef>
-<data class="Item" name="items" readwrite="rw" lang="c#">
-| id    | name | price |
-| ----- | ---- | ----- |
-| it_1  | 木剑 | 10    |
-</data>
+<datatable class="Item" name="items" readwrite="rw" lang="c#">
+  <header>
+    <cell>id</cell>
+    <cell>name</cell>
+    <cell>price</cell>
+  </header>
+  <row>
+    <cell>it_1</cell>
+    <cell>木剑</cell>
+    <cell>10</cell>
+  </row>
+</datatable>
 
 <h2>三、其它</h2>
 <p>行内样式：<txt bold="1">加粗</txt>、<txt color="#e5484d">红色</txt>、<code inline="1">行内代码</code></p>

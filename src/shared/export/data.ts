@@ -107,8 +107,10 @@ export function resourceExportValue(
 export function cellValue(
   raw: string,
   field: DslField,
-  issues: ExportIssue[]
+  issues: ExportIssue[],
+  isNull = false
 ): unknown {
+  if (isNull) return null
   const text = raw.trim()
   if (text === '') return ''
   const base = field.baseType
@@ -141,7 +143,7 @@ export function buildExportPlan(parsed: ParsedDoc): ExportPlan {
 
   for (const node of parsed.nodes) {
     if (node.type !== 'element') continue
-    if (node.tag === 'data') {
+    if (node.tag === 'datatable') {
       const name = getAttr(node, 'name') ?? ''
       const className = getAttr(node, 'class') ?? ''
       const classElement = findDataDefElement(parsed, className)
@@ -151,7 +153,7 @@ export function buildExportPlan(parsed: ParsedDoc): ExportPlan {
         : []
       const table = parseTable(node.raw ?? '', name, className)
       const tableIssues: ExportIssue[] = []
-      if (!name) tableIssues.push({ level: 'error', message: '<data> 缺少 name 属性' })
+      if (!name) tableIssues.push({ level: 'error', message: '<datatable> 缺少 name 属性' })
       if (!classElement) {
         tableIssues.push({ level: 'warning', message: `找不到结构定义 ${className}，表头无法按字段校验` })
       }
@@ -167,12 +169,12 @@ export function buildExportPlan(parsed: ParsedDoc): ExportPlan {
           tableIssues.push({ level: 'warning', message: `表中多余字段 ${header}` })
         }
       }
-      const rows = table.rows.map((row) => {
+      const rows = table.rows.map((row, rowIndex) => {
         const out: Record<string, unknown> = {}
         table.headers.forEach((header, index) => {
           const field = fieldByName.get(header)
           if (!field) return
-          out[header] = cellValue(row[index] ?? '', field, tableIssues)
+          out[header] = cellValue(row[index] ?? '', field, tableIssues, table.nullRows[rowIndex]?.[index] === true)
         })
         return out
       })

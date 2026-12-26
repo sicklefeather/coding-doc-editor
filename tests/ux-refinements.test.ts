@@ -85,7 +85,7 @@ describe('1. datadef 改名（功能不变）', () => {
 
   it('数据表按 class 关联到 datadef 结构并渲染真实表格', async () => {
     const session = prepare(
-      '<datadef name="Item" lang="c#">\nstring id;\n</datadef>\n<data class="Item" name="items" lang="c#" readwrite="rw">\n| id  |\n| --- |\n| it1 |\n</data>'
+      '<datadef name="Item" lang="c#">\nstring id;\n</datadef>\n<datatable class="Item" name="items" lang="c#" readwrite="rw">\n  <header>\n    <cell>id</cell>\n  </header>\n  <row>\n    <cell>it1</cell>\n  </row>\n</datatable>'
     )
     const wrapper = mount(DocumentView, { props: { session } })
     await nextTick()
@@ -171,9 +171,9 @@ describe('2+3. 颜色预设色板与单次撤销', () => {
 
 describe('4. 数据表全屏与折叠', () => {
   const shortDoc =
-    '<data name="short" lang="c#">\n| id  |\n| --- |\n| a   |\n</data>'
-  const longRows = Array.from({ length: 12 }, (_, i) => `| it${i} |`).join('\n')
-  const longDoc = `<data name="long" lang="c#">\n| id  |\n| --- |\n${longRows}\n</data>`
+    '<datatable name="short" lang="c#">\n  <header>\n    <cell>id</cell>\n  </header>\n  <row>\n    <cell>a</cell>\n  </row>\n</datatable>'
+  const longRows = Array.from({ length: 12 }, (_, i) => `  <row>\n    <cell>it${i}</cell>\n  </row>`).join('\n')
+  const longDoc = `<datatable name="long" lang="c#">\n  <header>\n    <cell>id</cell>\n  </header>\n${longRows}\n</datatable>`
 
   it('短表默认展开且不显示折叠按钮', async () => {
     const session = prepare(shortDoc)

@@ -32,8 +32,11 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-function doc(rows = '| id | name | stackable | icon |\n| -- | ---- | --------- | ---- |\n| 1001 | 长剑 | false | Icons/sword.png |', extra = ''): string {
-  return `<datadef name="Item" lang="c#">\n${DATA_DSL}</datadef>\n<data class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">\n${rows}\n</data>\n${extra}`
+function doc(
+  rows = '  <header>\n    <cell>id</cell>\n    <cell>name</cell>\n    <cell>stackable</cell>\n    <cell>icon</cell>\n  </header>\n  <row>\n    <cell>1001</cell>\n    <cell>长剑</cell>\n    <cell>false</cell>\n    <cell>Icons/sword.png</cell>\n  </row>',
+  extra = ''
+): string {
+  return `<datadef name="Item" lang="c#">\n${DATA_DSL}</datadef>\n<datatable class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">\n${rows}\n</datatable>\n${extra}`
 }
 
 describe('直转结构（需求 6.7.1 / 6.7.3）', () => {
@@ -48,6 +51,18 @@ describe('直转结构（需求 6.7.1 / 6.7.3）', () => {
       { id: 1001, name: '长剑', stackable: false, icon: 'Icons/sword' }
     ])
     expect(json._source).toBe(sourceHash(source))
+  })
+
+  it('null 单元格导出为 null，空单元格导出为空串（DECISIONS #142）', async () => {
+    const rows = '  <header>\n    <cell>id</cell>\n    <cell>name</cell>\n    <cell>stackable</cell>\n    <cell>icon</cell>\n  </header>\n' +
+      '  <row>\n    <cell>1001</cell>\n    <cell null="1" />\n    <cell></cell>\n    <cell null="1" />\n  </row>'
+    const source = doc(rows)
+    const filePath = join(root, 'docs', 'a.codingdoc')
+    await writeFile(filePath, source, 'utf8')
+    const result = await exportDocument(filePath, root)
+    expect(result.ok).toBe(true)
+    const json = JSON.parse(await readFile(join(root, 'Data', 'items.json'), 'utf8'))
+    expect(json.items).toEqual([{ id: 1001, name: null, stackable: '', icon: null }])
   })
 
   it('base / keepExt 四种组合', () => {
@@ -79,7 +94,7 @@ describe('直转结构（需求 6.7.1 / 6.7.3）', () => {
 
 describe('精确数字（需求 6.7.7）', () => {
   it('long / 超大整数保留原始十进制文本，不经 Number()', async () => {
-    const source = `<datadef name="Big" lang="c#">\nlong id;\ndecimal rate;\nint hp;\n</datadef>\n<data class="Big" name="big" path="Data/big.json" lang="c#">\n| id | rate | hp |\n| -- | ---- | -- |\n| 9007199254740993 | 0.1234567890123456789 | 100 |\n</data>`
+    const source = `<datadef name="Big" lang="c#">\nlong id;\ndecimal rate;\nint hp;\n</datadef>\n<datatable class="Big" name="big" path="Data/big.json" lang="c#">\n  <header>\n    <cell>id</cell>\n    <cell>rate</cell>\n    <cell>hp</cell>\n  </header>\n  <row>\n    <cell>9007199254740993</cell>\n    <cell>0.1234567890123456789</cell>\n    <cell>100</cell>\n  </row>\n</datatable>`
     const filePath = join(root, 'docs', 'big.codingdoc')
     await writeFile(filePath, source, 'utf8')
     const result = await exportDocument(filePath, root)

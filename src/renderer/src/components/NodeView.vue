@@ -46,7 +46,7 @@ const BLOCK_CHILD_TAGS = new Set([
   'linkstruct',
   'linkenum',
   'datadef',
-  'data',
+  'datatable',
   'flow',
   'img',
   'audio',
@@ -209,7 +209,7 @@ const inlineStyle = computed<Record<string, string>>(() => {
     <LinkFieldChip v-else-if="tag === 'linkfield'" :node="element" />
     <LinkCodeBlock v-else-if="CODE_LINK_TAGS.has(tag)" :node="element" />
     <DataDefBlock v-else-if="tag === 'datadef'" :node="element" />
-    <DataTableBlock v-else-if="tag === 'data'" :node="element" />
+    <DataTableBlock v-else-if="tag === 'datatable'" :node="element" />
 
     <!-- 普通表格：结构化单元格，td/th 内可放 txt/code/linkfield/img 等行内标签（DECISIONS #92） -->
     <TableActions v-else-if="tag === 'table'" :node="element">

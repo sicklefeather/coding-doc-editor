@@ -11,7 +11,7 @@ import ExportScriptBlock from '@renderer/components/ExportScriptBlock.vue'
 import { createDocSession } from '@renderer/stores/doc'
 import { installFakeBridge } from './helpers/fakeBridge'
 
-const SOURCE = `<datadef name="Item" lang="c#">\nint hp;\nstring name;\nimage icon(base="Assets/Resources", keepExt=false);\n</datadef>\n<data class="Item" name="items" lang="c#" readwrite="rw">\n| hp | name | icon |\n| -- | ---- | ---- |\n| 1 | a | Icons/a.png |\n</data>\n<exportscript name="s" input="items" path="Data/out.json">\n// script\n</exportscript>\n`
+const SOURCE = `<datadef name="Item" lang="c#">\nint hp;\nstring name;\nimage icon(base="Assets/Resources", keepExt=false);\n</datadef>\n<datatable class="Item" name="items" lang="c#" readwrite="rw">\n  <header>\n    <cell>hp</cell>\n    <cell>name</cell>\n    <cell>icon</cell>\n  </header>\n  <row>\n    <cell>1</cell>\n    <cell>a</cell>\n    <cell>Icons/a.png</cell>\n  </row>\n</datatable>\n<exportscript name="s" input="items" path="Data/out.json">\n// script\n</exportscript>\n`
 
 function session(source = SOURCE) {
   installFakeBridge()

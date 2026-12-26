@@ -31,6 +31,7 @@ import {
   removeTableRowAt as removeTableRowAtEdit,
   removeTableColumnAt as removeTableColumnAtEdit,
   removeTable as removeTableEdit,
+  removeElement as removeElementEdit,
   setElementRaw as setElementRawEdit,
   setInlineCode as setInlineCodeEdit,
   splitBlock as splitBlockEdit,
@@ -181,14 +182,16 @@ export interface DocSession {
   removeTableColumn(nodeStart: number, colIndex: number): EditOutcome | null
   /** 表格右键菜单操作（DECISIONS #94）：cellStart 是右键单元格的偏移 */
   tableAction(cellStart: number, action: TableAction): EditOutcome | null
-  /** datadef / data 的正文（DSL / 表格）整段写回，只替换该节点 raw 区间 */
+  /** datadef / datatable 的正文（DSL / XML 表格）整段写回，只替换该节点 raw 区间 */
   setElementRaw(nodeStart: number, raw: string): EditOutcome | null
+  /** 删除整个元素（datatable 右键「删除该表格」，DECISIONS #142） */
+  removeElement(nodeStart: number): EditOutcome | null
   setInlineCode(nodeStart: number, from: number, to: number): EditOutcome | null
   /** 悬浮卡里改 linkfield 的 name / path / lang / readwrite：写回文档标签属性并立即重新定位 */
   updateLinkfieldAttrs(nodeStart: number, patch: Record<string, string | null>): Promise<boolean>
   /** linkfile 头部改 path / lang：写回文档标签属性、丢弃旧目标的待写、立即重新定位 */
   updateLinkAttrs(nodeStart: number, patch: Record<string, string | null>): Promise<boolean>
-  /** 通用标签属性写回（datadef / data 的 lang / locked 等） */
+  /** 通用标签属性写回（datadef / datatable 的 lang / locked 等） */
   updateElementAttrs(nodeStart: number, patch: Record<string, string | null>): Promise<boolean>
   insertText(nodeStart: number, offset: number, text: string): EditOutcome | null
   insertSnippet(
@@ -776,6 +779,11 @@ export function createDocSession(path: string): DocSession {
     return commit(setElementRawEdit(state.source, parsed.value, nodeStart, raw), 'struct')
   }
 
+  function removeElement(nodeStart: number): EditOutcome | null {
+    if (!guardEdit()) return null
+    return commit(removeElementEdit(state.source, parsed.value, nodeStart), 'struct')
+  }
+
   function setInlineCode(nodeStart: number, from: number, to: number): EditOutcome | null {
     if (!guardEdit()) return null
     return commit(setInlineCodeEdit(state.source, parsed.value, nodeStart, from, to), 'struct')
@@ -902,6 +910,7 @@ export function createDocSession(path: string): DocSession {
     toggleList,
     splitBlock,
     setElementRaw,
+    removeElement,
     removeEmptyBlock,
     mergeWithPrevBlock,
     indentListItem,

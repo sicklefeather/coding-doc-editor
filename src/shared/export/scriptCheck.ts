@@ -22,12 +22,12 @@ export interface ScriptDiagnostic {
   end: number
 }
 
-/** 从当前文档取 input 声明的表名与字段清单（data + 对应 datadef） */
+/** 从当前文档取 input 声明的表名与字段清单（datatable + 对应 datadef） */
 export function collectScriptTables(parsed: ParsedDoc, inputNames: string[]): ScriptTableInfo[] {
   const tables: ScriptTableInfo[] = []
   for (const name of inputNames) {
     const data = parsed.nodes.find(
-      (node) => node.type === 'element' && node.tag === 'data' && getAttr(node, 'name') === name
+      (node) => node.type === 'element' && node.tag === 'datatable' && getAttr(node, 'name') === name
     )
     if (!data || data.type !== 'element' || data.raw === undefined) continue
     const classNode = findDataDefElement(parsed, getAttr(data, 'class') ?? '')

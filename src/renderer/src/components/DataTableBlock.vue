@@ -1,22 +1,23 @@
 <script setup lang="ts">
 /**
- * data 数据表（需求 6.3 / 6.5 / 6.8）
- * 编辑模式可编辑单元格，阅读模式只读；表头按 datadef 字段校验；
+ * `<datatable>` 数据表（需求 6.3 / 6.5 / 6.8，DECISIONS #142）
+ * 内部为 XML 表格；编辑模式可编辑单元格与 null、右键行操作、切换 datadef；
  * combo + source 支持四类来源合并、分组、去重与失效降级；整体 locked 可临时解锁。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useResourceMenu } from '@renderer/composables/resourceMenu'
-import ResourceContextMenu from './ResourceContextMenu.vue'
+import DataTableContextMenu, { type DataTableAction } from './DataTableContextMenu.vue'
 import type { DocElement } from '@shared/types'
 import { getAttr } from '@shared/doc/parser'
-import { parseDsl, type DslField } from '@shared/doc/dsl'
+import { isFillable, parseDsl, type DslField } from '@shared/doc/dsl'
+import { dataDefNames } from '@shared/doc/snippets'
 import {
   findDataDefElement,
-  findDataElement,
+  findDataTableElement,
   parseTable,
   serializeTable,
   tableColumnValues,
-  tableHeaderIssues
+  tableHeaderIssues,
+  type DataTable
 } from '@shared/doc/table'
 import {
   allCandidates,
@@ -35,14 +36,15 @@ const className = computed(() => getAttr(props.node, 'class') ?? '')
 const lang = computed(() => (getAttr(props.node, 'lang') === 'js' ? 'js' : 'c#'))
 const readwrite = computed(() => getAttr(props.node, 'readwrite') === 'rw' ? 'rw' : 'r')
 const locked = computed(() => getAttr(props.node, 'locked') === '1')
-const { menu: resourceMenu, openMenu, closeMenu } = useResourceMenu()
 const unlocked = ref(false)
+const rowMenu = ref<{ x: number; y: number; rowIndex: number; colIndex: number; isNull: boolean } | null>(null)
 const exportPath = computed(() => getAttr(props.node, 'path') ?? '')
 const resourceFullPaths = ref<Record<string, string>>({})
 const editable = computed(
   () => session.editing.value && readwrite.value === 'rw' && (!locked.value || unlocked.value)
 )
 
+const defNames = computed(() => dataDefNames(session.parsed.value))
 const dataDef = computed(() => className.value ? findDataDefElement(session.parsed.value, className.value) : null)
 const fields = computed(() =>
   dataDef.value ? parseDsl(dataDef.value.raw ?? '', lang.value, className.value).fields : []
@@ -143,7 +145,7 @@ function groupsFor(field: DslField): CandidateGroup[] {
       groups.push({
         label: source.label,
         values: tableColumnValues(session.parsed.value, dataName, column),
-        failed: !findDataElement(session.parsed.value, dataName),
+        failed: !findDataTableElement(session.parsed.value, dataName),
         message: `找不到数据表：${dataName}`
       })
       continue
@@ -247,7 +249,7 @@ async function pickResource(rowIndex: number, header: string, field: DslField): 
   setCell(rowIndex, header, result.value)
 }
 
-function writeTable(next: typeof table.value): void {
+function writeTable(next: DataTable): void {
   const original = props.node.raw ?? ''
   const leading = /^\s*/.exec(original)?.[0] ?? ''
   const trailing = /\s*$/.exec(original)?.[0] ?? ''
@@ -256,39 +258,126 @@ function writeTable(next: typeof table.value): void {
 
 function setCell(rowIndex: number, column: string, value: string): void {
   if (!editable.value) return
-  const next = table.value
-  const copy = next.rows.map((row) => [...row])
-  const colIndex = next.headers.indexOf(column)
-  if (colIndex < 0 || !copy[rowIndex]) return
-  copy[rowIndex][colIndex] = value
-  writeTable({ ...next, rows: copy })
+  const current = table.value
+  const colIndex = current.headers.indexOf(column)
+  if (colIndex < 0 || !current.rows[rowIndex]) return
+  const rows = current.rows.map((row) => [...row])
+  const nullRows = current.nullRows.map((row) => [...row])
+  rows[rowIndex][colIndex] = value
+  nullRows[rowIndex][colIndex] = false
+  writeTable({ ...current, rows, nullRows })
+}
+
+function isNullCell(rowIndex: number, colIndex: number): boolean {
+  return table.value.nullRows[rowIndex]?.[colIndex] === true
+}
+
+function onCellContextmenu(event: MouseEvent, rowIndex: number, colIndex: number): void {
+  if (!editable.value) return
+  event.preventDefault()
+  rowMenu.value = {
+    x: event.clientX, y: event.clientY, rowIndex, colIndex,
+    isNull: isNullCell(rowIndex, colIndex)
+  }
+}
+
+/** datatable 行 / 单元格右键操作（DECISIONS #142） */
+function applyRowAction(action: DataTableAction, rowIndex: number, colIndex: number): void {
+  if (!editable.value) return
+  const current = table.value
+  if (action === 'removeTable') {
+    session.removeElement(props.node.start)
+    return
+  }
+  const rows = current.rows.map((row) => [...row])
+  const nullRows = current.nullRows.map((row) => [...row])
+  const blankRow = () => current.headers.map(() => '')
+  const blankNulls = () => current.headers.map(() => false)
+  const swap = <T>(list: T[][], a: number, b: number) => { [list[a], list[b]] = [list[b], list[a]] }
+  switch (action) {
+    case 'insertRowAbove':
+      rows.splice(rowIndex, 0, blankRow()); nullRows.splice(rowIndex, 0, blankNulls()); break
+    case 'insertRowBelow':
+      rows.splice(rowIndex + 1, 0, blankRow()); nullRows.splice(rowIndex + 1, 0, blankNulls()); break
+    case 'moveRowUp':
+      if (rowIndex <= 0) return
+      swap(rows, rowIndex - 1, rowIndex); swap(nullRows, rowIndex - 1, rowIndex); break
+    case 'moveRowDown':
+      if (rowIndex >= rows.length - 1) return
+      swap(rows, rowIndex, rowIndex + 1); swap(nullRows, rowIndex, rowIndex + 1); break
+    case 'removeRow':
+      rows.splice(rowIndex, 1); nullRows.splice(rowIndex, 1); break
+    case 'setNull':
+    case 'clearNull': {
+      if (!rows[rowIndex] || colIndex < 0) return
+      rows[rowIndex][colIndex] = ''
+      nullRows[rowIndex][colIndex] = action === 'setNull'
+      break
+    }
+  }
+  writeTable({ ...current, rows, nullRows })
+}
+
+/** 按新表头对齐列：保留同名列（含 null）的数据，缺失列补空 */
+function alignHeaders(current: DataTable, headers: string[]): DataTable {
+  const indexes = headers.map((header) => current.headers.indexOf(header))
+  return {
+    ...current,
+    headers,
+    rows: current.rows.map((row) => indexes.map((index) => (index < 0 ? '' : row[index] ?? ''))),
+    nullRows: current.nullRows.map((row) => indexes.map((index) => (index < 0 ? false : row[index] === true)))
+  }
+}
+
+/** 切换 datadef：同步对齐表头与列，并改写 class 属性 */
+async function onClassChange(event: Event): Promise<void> {
+  if (!editable.value) return
+  const nextClass = (event.target as HTMLSelectElement).value
+  const def = findDataDefElement(session.parsed.value, nextClass)
+  if (def) {
+    const headers = parseDsl(def.raw ?? '', lang.value, nextClass).fields.filter(isFillable).map((f) => f.name)
+    if (headers.length) writeTable(alignHeaders(table.value, headers))
+  }
+  await session.updateElementAttrs(props.node.start, { class: nextClass || null })
 }
 
 function addRow(): void {
   if (!editable.value) return
-  const next = table.value
-  const copy = [...next.rows.map((row) => [...row]), next.headers.map(() => '')]
-  writeTable({ ...next, rows: copy })
+  const current = table.value
+  writeTable({
+    ...current,
+    rows: [...current.rows.map((row) => [...row]), current.headers.map(() => '')],
+    nullRows: [...current.nullRows.map((row) => [...row]), current.headers.map(() => false)]
+  })
 }
 
 /** 按 datadef 补齐缺少的列（DECISIONS #97）；数组 / 嵌套字段不在 expected 里，自然不会补 */
 function fillMissingFields(): void {
   if (!editable.value || issues.value.missing.length === 0) return
-  const next = table.value
+  const current = table.value
   const missing = issues.value.missing
-  const headers = [...next.headers, ...missing]
-  const widths = headers.map((header) => Math.max(header.length, 3))
-  const rows = next.rows.map((row) => [...row, ...missing.map(() => '')])
-  writeTable({ ...next, headers, widths, rows })
+  writeTable({
+    ...current,
+    headers: [...current.headers, ...missing],
+    rows: current.rows.map((row) => [...row, ...missing.map(() => '')]),
+    nullRows: current.nullRows.map((row) => [...row, ...missing.map(() => false)])
+  })
 }
 </script>
 
 <template>
   <div class="data-block" :class="{ readonly: !editable, 'data-fullscreen': fullscreen }">
     <div class="data-head">
-      <span class="tag">data</span>
+      <span class="tag">datatable</span>
       <strong>{{ name }}</strong>
-      <span v-if="className" class="docs-note">class={{ className }}</span>
+      <label v-if="editable" class="datatable-class">
+        class
+        <select :value="className" data-action="datatable-class" @change="onClassChange">
+          <option value="">未选择</option>
+          <option v-for="defName in defNames" :key="defName" :value="defName">{{ defName }}</option>
+        </select>
+      </label>
+      <span v-else-if="className" class="docs-note">class={{ className }}</span>
       <span class="row-count">{{ table.rows.length }} 行</span>
       <span class="spacer" />
       <label v-if="session.editing.value" class="export-path">
@@ -331,8 +420,18 @@ function fillMissingFields(): void {
         </thead>
         <tbody>
           <tr v-for="(row, rowIndex) in table.rows" :key="rowIndex">
-            <td v-for="(header, colIndex) in table.headers" :key="colIndex" @contextmenu.prevent="isResource(fieldFor(header)) && openMenu($event, row[colIndex] ?? '', fieldFor(header).options['base'])" >
-              <template v-if="!editable">{{ row[colIndex] ?? '' }}</template>
+            <td
+              v-for="(header, colIndex) in table.headers" :key="colIndex"
+              :class="{ 'cell-null': isNullCell(rowIndex, colIndex) }"
+              @contextmenu.prevent="onCellContextmenu($event, rowIndex, colIndex)"
+            >
+              <template v-if="!editable">
+                <span v-if="isNullCell(rowIndex, colIndex)" class="null-cell">null</span>
+                <template v-else>{{ row[colIndex] ?? '' }}</template>
+              </template>
+              <template v-else-if="isNullCell(rowIndex, colIndex)">
+                <input type="text" value="" placeholder="null" class="null-input" @change="setCell(rowIndex, header, ($event.target as HTMLInputElement).value)" />
+              </template>
               <template v-else-if="controlFor(fieldFor(header)) === 'checkbox'">
                 <input type="checkbox" :checked="row[colIndex] === 'true'" @change="setCell(rowIndex, header, ($event.target as HTMLInputElement).checked ? 'true' : 'false')" />
               </template>
@@ -394,6 +493,12 @@ function fillMissingFields(): void {
     <button v-if="isLong" class="table-fold-btn" data-action="table-fold" @click="collapsed = !collapsed">
       {{ collapsed ? `展开全部 ${table.rows.length} 行` : '收起表格' }}
     </button>
-    <ResourceContextMenu v-if="resourceMenu" v-bind="resourceMenu" @close="closeMenu" />
+    <DataTableContextMenu
+      v-if="rowMenu"
+      v-bind="rowMenu"
+      :row-count="table.rows.length"
+      @action="(action) => rowMenu && applyRowAction(action, rowMenu.rowIndex, rowMenu.colIndex)"
+      @close="rowMenu = null"
+    />
   </div>
 </template>

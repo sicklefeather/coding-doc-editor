@@ -2210,6 +2210,41 @@ button {
   min-width: 0;
 }
 
+/* datatable 的 null 单元格与 datadef 切换（DECISIONS #142） */
+.data-table td.cell-null,
+.data-table td.cell-null input {
+  color: var(--cd-text-muted);
+  font-style: italic;
+}
+
+.data-table .null-cell {
+  font-family: var(--cd-mono);
+  font-size: 11px;
+  color: var(--cd-text-muted);
+}
+
+.data-head .datatable-class {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--cd-text-soft);
+}
+
+.data-head .datatable-class select {
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--cd-border-strong);
+  border-radius: 4px;
+  background: var(--cd-surface-2);
+  color: var(--cd-text);
+  font-size: 11px;
+}
+
+.datadef-picker {
+  width: min(360px, calc(100vw - 48px));
+}
+
 .cell-warn {
   display: block;
   color: var(--cd-warn);

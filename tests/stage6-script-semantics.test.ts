@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDocument } from '@shared/doc/parser'
 import { checkScriptSemantics, collectScriptTables } from '@shared/export/scriptCheck'
 
-const SOURCE = `<datadef name="Item" lang="c#">\nint price;\nstring name;\n</datadef>\n<data class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">\n| price | name |\n| ----- | ---- |\n| 100 | 长剑 |\n</data>\n<exportscript name="s" input="items" path="Data/out.json">\n// script\n</exportscript>\n`
+const SOURCE = `<datadef name="Item" lang="c#">\nint price;\nstring name;\n</datadef>\n<datatable class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">\n  <header>\n    <cell>price</cell>\n    <cell>name</cell>\n  </header>\n  <row>\n    <cell>100</cell>\n    <cell>长剑</cell>\n  </row>\n</datatable>\n<exportscript name="s" input="items" path="Data/out.json">\n// script\n</exportscript>\n`
 
 function tables(input = ['items']) {
   return collectScriptTables(parseDocument(SOURCE), input)

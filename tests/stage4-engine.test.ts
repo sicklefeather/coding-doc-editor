@@ -9,7 +9,7 @@ import {
 } from '@shared/doc/dsl'
 import {
   findDataDefElement,
-  findDataElement,
+  findDataTableElement,
   parseTable,
   serializeTable,
   tableColumnValues,
@@ -32,11 +32,11 @@ describe('raw-text 解析（需求 6.4 / 6.5，DECISIONS #19）', () => {
     expect(node.type === 'element' && node.raw).toContain('List<int>')
   })
 
-  it('data 里的竖线表格原文保留，字段可以按 name 找到', () => {
-    const src = '<data class="A" name="items" lang="c#">\n| id |\n| -- |\n| 1 |\n</data>'
+  it('datatable 里的 XML 表格原文保留，字段可以按 name 找到', () => {
+    const src = '<datatable class="A" name="items" lang="c#">\n  <header>\n    <cell>id</cell>\n  </header>\n  <row>\n    <cell>1</cell>\n  </row>\n</datatable>'
     const parsed = parseDocument(src)
     expect(parsed.diagnostics.filter((item) => item.severity === 'error')).toHaveLength(0)
-    expect(findDataElement(parsed, 'items')?.raw).toContain('| 1 |')
+    expect(findDataTableElement(parsed, 'items')?.raw).toContain('<cell>1</cell>')
   })
 })
 
@@ -83,41 +83,47 @@ describe('表格与 raw 区间写回（需求 6.5 / 4.9.3）', () => {
   const SOURCE =
     '<h1>标题</h1>\n' +
     '<datadef name="A" lang="c#">\nstring name;\nstring id;\nList<int> ignores;\n</datadef>\n' +
-    '<data class="A" name="items" lang="c#">\n' +
-    '| name | id   |\n' +
-    '| ---- | ---- |\n' +
-    '| 木剑 | it_1 |\n' +
-    '</data>\n'
+    '<datatable class="A" name="items" lang="c#">\n' +
+    '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n' +
+    '  <row>\n    <cell>木剑</cell>\n    <cell>it_1</cell>\n  </row>\n' +
+    '</datatable>\n'
 
   it('表头与可填字段一一对应；数组 / 嵌套列不参与校验', () => {
     const parsed = parseDocument(SOURCE)
     const fields = parseDsl(findDataDefElement(parsed, 'A')?.raw ?? '', 'c#', 'A').fields
-    const table = parseTable(findDataElement(parsed, 'items')?.raw ?? '', 'items', 'A')
+    const table = parseTable(findDataTableElement(parsed, 'items')?.raw ?? '', 'items', 'A')
     expect(tableHeaderIssues(table, fields)).toEqual({ missing: [], extra: [] })
   })
 
   it('缺失 / 多余表头给出提示', () => {
-    const table = parseTable('| name | extra |\n| ---- | ----- |\n| a | b |', 'items', 'A')
+    const table = parseTable('<header><cell>name</cell><cell>extra</cell></header><row><cell>a</cell><cell>b</cell></row>', 'items', 'A')
     const fields = parseDsl('string name;\nstring id;', 'c#', 'A').fields
     expect(tableHeaderIssues(table, fields)).toEqual({ missing: ['id'], extra: ['extra'] })
   })
 
-  it('表格序列化保留列宽，data: 列候选项随内容取值并去重', () => {
-    const table = parseTable('| name | id   |\n| ---- | ---- |\n| 木剑 | it_1 |\n| 铁剑 | it_1 |\n', 'items', 'A')
-    expect(serializeTable(table)).toContain('| 木剑 | it_1 |')
+  it('XML 表格序列化与 null 单元格，data: 列候选项随内容取值并去重', () => {
+    const table = parseTable(
+      '<header><cell>name</cell><cell>id</cell></header>' +
+      '<row><cell>木剑</cell><cell>it_1</cell></row>' +
+      '<row><cell>铁剑</cell><cell>it_1</cell></row>' +
+      '<row><cell null="1" /><cell></cell></row>', 'items', 'A'
+    )
+    expect(table.nullRows[2]).toEqual([true, false])
+    expect(serializeTable(table)).toContain('<cell null="1" />')
+    expect(serializeTable(table)).toContain('<cell>木剑</cell>')
     const parsed = parseDocument(SOURCE)
     expect(tableColumnValues(parsed, 'items', 'id')).toEqual(['it_1'])
   })
 
   it('setElementRaw 只替换目标 raw 区间，其余字节原样', () => {
     const parsed = parseDocument(SOURCE)
-    const data = findDataElement(parsed, 'items')
-    const next = '| name | id   |\n| ---- | ---- |\n| 木剑 | it_2 |'
+    const data = findDataTableElement(parsed, 'items')
+    const next = '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n  <row>\n    <cell>木剑</cell>\n    <cell>it_2</cell>\n  </row>'
     const outcome = setElementRaw(SOURCE, parsed, data!.start, next)
     expect(outcome.changed).toBe(true)
-    expect(outcome.source).toContain('| 木剑 | it_2 |')
+    expect(outcome.source).toContain('<cell>it_2</cell>')
     expect(outcome.source.startsWith('<h1>标题</h1>\n<datadef name="A" lang="c#">')).toBe(true)
-    expect(outcome.source).not.toContain('| 木剑 | it_1 |')
+    expect(outcome.source).not.toContain('<cell>it_1</cell>')
   })
 
   it('CDATA 包裹的 raw 元素写回后仍保留 CDATA', () => {

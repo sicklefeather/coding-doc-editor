@@ -7,7 +7,7 @@
 import type { CodeLang, DocElement, ParsedDoc } from '../types'
 import { getAttr } from './parser'
 import { parseDsl, isFillable } from './dsl'
-import { escapeAttrValue } from './text'
+import { escapeAttrValue, escapeText } from './text'
 
 export type MediaKind = 'img' | 'audio' | 'video'
 
@@ -53,7 +53,7 @@ export type SnippetKind =
   | 'linkenum'
   | 'linkfield'
   | 'datadef'
-  | 'data'
+  | 'datatable'
   | 'table'
   | 'img'
   | 'audio'
@@ -100,7 +100,7 @@ export const SNIPPET_GROUPS: SnippetGroup[] = [
     label: '数据',
     items: [
       { kind: 'datadef', label: 'datadef 结构定义' },
-      { kind: 'data', label: 'data 数据表' },
+      { kind: 'datatable', label: 'datatable 数据表' },
       { kind: 'table', label: '普通表格（静态）' }
     ]
   },
@@ -137,7 +137,16 @@ const SNIPPETS: Record<SnippetKind, string> = {
   // 插入时不预填 name/path：避免与真实值混淆，用户填完再用（DECISIONS #115）
   linkfield: '<linkfield lang="c#" readwrite="rw" />',
   datadef: '<datadef name="Item" lang="c#">\n  // 字段声明（类型 名称;），详见需求 6.4\n  string id;\n  string name;\n</datadef>',
-  data: '<data class="Item" name="items" lang="c#" readwrite="rw">\n| id | name |\n| -- | ---- |\n|  |  |\n</data>',
+  datatable: `<datatable class="Item" name="items" lang="c#" readwrite="rw">
+  <header>
+    <cell>id</cell>
+    <cell>name</cell>
+  </header>
+  <row>
+    <cell></cell>
+    <cell></cell>
+  </row>
+</datatable>`,
   table: '<table>\n  <tr><th>列1</th><th>列2</th></tr>\n  <tr><td>内容</td><td>内容</td></tr>\n</table>',
   img: '<img path="images/icon.png" align="center" />',
   audio: '<audio path="audio/bgm.mp3" />',
@@ -155,31 +164,44 @@ export function snippetFor(kind: SnippetKind): string {
   return SNIPPETS[kind]
 }
 
-/**
- * 插入 data 表格时，按文档里已有的 datadef 生成表头（DECISIONS #97）。
- * 静态骨架只有 id/name 两列，用户还要手动补齐与 datadef 一致的列；这里直接按
- * datadef 的「可填写字段」生成，数组 / 嵌套结构照样跳过（与 tableHeaderIssues 一致）。
- * 文档里没有 datadef 时退回静态骨架。
- */
-export function dataSnippetForDoc(parsed: ParsedDoc): string {
-  let def: DocElement | null = null
-  for (const node of parsed.nodes) {
-    if (node.type === 'element' && node.tag === 'datadef') {
-      def = node
-      break
-    }
-  }
-  if (!def) return SNIPPETS.data
-  const name = getAttr(def, 'name') ?? 'Item'
-  const lang = (getAttr(def, 'lang') ?? 'c#') as CodeLang
-  const headers = parseDsl(def.raw ?? '', lang, name).fields.filter(isFillable).map((field) => field.name)
-  if (headers.length === 0) return SNIPPETS.data
-  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
+/** 列出文档里已有的 datadef（供插入 datatable 时选择） */
+export function dataDefNames(parsed: ParsedDoc): string[] {
+  return parsed.nodes
+    .filter((node): node is DocElement => node.type === 'element' && node.tag === 'datadef')
+    .map((node) => getAttr(node, 'name') ?? '')
+    .filter(Boolean)
+}
+
+/** 按表头生成 XML 数据表骨架 */
+export function datatableXml(headers: string[], className: string, lang: CodeLang): string {
+  const cell = (value: string) => `    <cell>${escapeText(value)}</cell>`
   return [
-    `<data class="${name}" name="items" lang="${lang}" readwrite="rw">`,
-    line(headers),
-    line(headers.map((header) => '-'.repeat(Math.max(header.length, 3)))),
-    line(headers.map(() => '')),
-    '</data>'
+    `<datatable class="${escapeAttrValue(className)}" name="items" lang="${lang}" readwrite="rw">`,
+    '  <header>',
+    ...headers.map(cell),
+    '  </header>',
+    '  <row>',
+    ...headers.map(() => '    <cell></cell>'),
+    '  </row>',
+    '</datatable>'
   ].join('\n')
+}
+
+/**
+ * 按选定的 datadef 生成 `<datatable>` 骨架（DECISIONS #97/#142）。
+ * 数组 / 嵌套字段跳过（与 tableHeaderIssues 一致）；文档里找不到指定 datadef 时返回 null。
+ */
+export function datatableSnippetForDoc(parsed: ParsedDoc, defName?: string): string | null {
+  const defs = parsed.nodes.filter(
+    (node): node is DocElement => node.type === 'element' && node.tag === 'datadef'
+  )
+  const def = defName
+    ? defs.find((node) => getAttr(node, 'name') === defName)
+    : defs[0]
+  if (!def) return null
+  const className = getAttr(def, 'name') ?? 'Item'
+  const lang = (getAttr(def, 'lang') ?? 'c#') as CodeLang
+  const headers = parseDsl(def.raw ?? '', lang, className).fields.filter(isFillable).map((field) => field.name)
+  if (headers.length === 0) return null
+  return datatableXml(headers, className, lang)
 }

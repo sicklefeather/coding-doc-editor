@@ -29,16 +29,33 @@ string[] tags;                                                             // �
 ItemStats stats;                                                           // 嵌套结构：可声明，本期表格不填
 </datadef>
 
-<h2>三、填写数据（data）</h2>
+<h2>三、填写数据（datatable）</h2>
 
-<p>数据表的表头要与 datadef 的字段一一对应；class 指向上面定义的结构，name 是这张表的名字。</p>
+<p>数据表的表头要与 datadef 的字段一一对应；class 指向上面定义的结构，name 是这张表的名字。单元格属性 null="1" 表示 null，右键单元格可设置。</p>
 
-<data class="Item" name="items" readwrite="rw" lang="c#">
-| id    | name | price | rarity | icon           |
-| ----- | ---- | ----- | ------ | -------------- |
-| it_1  | 木剑 | 10    | common | Icons/wood.png |
-| it_2  | 铁剑 | 50    | rare   | Icons/iron.png |
-</data>
+<datatable class="Item" name="items" readwrite="rw" lang="c#">
+  <header>
+    <cell>id</cell>
+    <cell>name</cell>
+    <cell>price</cell>
+    <cell>rarity</cell>
+    <cell>icon</cell>
+  </header>
+  <row>
+    <cell>it_1</cell>
+    <cell>木剑</cell>
+    <cell>10</cell>
+    <cell>common</cell>
+    <cell>Icons/wood.png</cell>
+  </row>
+  <row>
+    <cell>it_2</cell>
+    <cell>铁剑</cell>
+    <cell>50</cell>
+    <cell>rare</cell>
+    <cell>Icons/iron.png</cell>
+  </row>
+</datatable>
 
 <h2>四、常用排版</h2>
 

@@ -5,7 +5,7 @@
  * 解析产物是一棵「标签树 + 文本节点」，并保留每个节点在源文本中的偏移，
  * 便于后续按区间改写（导出路径写回等）与精确报错。
  *
- * code / exportscript / datadef / data / flow 是 raw-text 元素：内部不解析任何标签，
+ * code / exportscript / datadef / datatable / flow 是 raw-text 元素：内部不解析任何标签，
  * 内容整段存进 element.raw（需求 5.0.3 / 6.4 / 6.5 / 8.2.3）。
  */
 import type {
@@ -20,9 +20,10 @@ import { decodeText } from './text'
 
 /**
  * 内容按原文处理、不解析标签的元素。
- * datadef/data 里是 DSL 与 Markdown 表格（// 注释、List<int> 不是标签），flow 里是独立 JSON（< > / // 都是数据）。
+ * datadef 里是 DSL（// 注释、List<int> 不是标签），datatable 里是 XML 表格（由 table.ts 用标签树解析），
+ * flow 里是独立 JSON（< > / // 都是数据）。
  */
-const RAW_TEXT_TAGS = new Set(['code', 'exportscript', 'datadef', 'data', 'flow'])
+const RAW_TEXT_TAGS = new Set(['code', 'exportscript', 'datadef', 'datatable', 'flow'])
 
 /** 需求 5.0.2 标签总表 */
 export const KNOWN_TAGS = new Set([
@@ -49,7 +50,7 @@ export const KNOWN_TAGS = new Set([
   'audio',
   'video',
   'datadef',
-  'data',
+  'datatable',
   'table',
   'tr',
   'th',

@@ -207,7 +207,7 @@ try {
     templateOnDisk.includes('<h1>') &&
       templateOnDisk.includes('<linkfield') &&
       templateOnDisk.includes('<datadef') &&
-      templateOnDisk.includes('<data '),
+      templateOnDisk.includes('<datatable '),
     `${templateOnDisk.length} 字节`
   )
 
@@ -1778,16 +1778,14 @@ const s4Source =
   'string name;\n' +
   'List<int> ignores;\n' +
   '</datadef>\n' +
-  '<data class="Item" name="items" lang="c#" readwrite="rw">\n' +
-  '| name | id   |\n' +
-  '| ---- | ---- |\n' +
-  '| 木剑 | it_1 |\n' +
-  '</data>\n' +
-  '<data class="Item" name="lockedItems" lang="c#" readwrite="rw" locked="1">\n' +
-  '| name | id   |\n' +
-  '| ---- | ---- |\n' +
-  '| 盾牌 | it_9 |\n' +
-  '</data>\n'
+  '<datatable class="Item" name="items" lang="c#" readwrite="rw">\n' +
+  '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n' +
+  '  <row>\n    <cell>木剑</cell>\n    <cell>it_1</cell>\n  </row>\n' +
+  '</datatable>\n' +
+  '<datatable class="Item" name="lockedItems" lang="c#" readwrite="rw" locked="1">\n' +
+  '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n' +
+  '  <row>\n    <cell>盾牌</cell>\n    <cell>it_9</cell>\n  </row>\n' +
+  '</datatable>\n'
 let s4Child = null
 let s4Cdp = null
 
@@ -1865,12 +1863,12 @@ try {
   await sleep(1500)
   const afterSave = await readFile(s4Doc, 'utf8')
   check(
-    '保存后只改目标 data 节点：新值落盘、DSL 原文不变',
-    afterSave.includes('| it_42 |') &&
+    '保存后只改目标 datatable 节点：新值落盘、DSL 原文不变',
+    afterSave.includes('<cell>it_42</cell>') &&
       afterSave.includes('List<int> ignores;') &&
       afterSave.includes('source="本Mod=data:items.id"') &&
       afterSave.includes('locked="1"'),
-    afterSave.slice(afterSave.indexOf('<data'), afterSave.indexOf('<data') + 120)
+    afterSave.slice(afterSave.indexOf('<datatable class="Item" name="items"'), afterSave.indexOf('<datatable class="Item" name="items"') + 240)
   )
 
   const lockedView = JSON.parse(await s4Cdp.evaluate(`(async () => {
@@ -1896,6 +1894,35 @@ try {
       lockedView.readOnlyInputs === 0 &&
       lockedView.textCells,
     JSON.stringify(lockedView)
+  )
+
+  const dtMenu = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    document.querySelector('[data-mode="edit"]')?.click()
+    await new Promise((r) => setTimeout(r, 400))
+    const cell = document.querySelector('.data-table tbody td')
+    cell?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }))
+    await new Promise((r) => setTimeout(r, 250))
+    const menu = document.querySelector('.datatable-context-menu')
+    const actions = [...(menu?.querySelectorAll('button') ?? [])].map((b) => b.dataset.action)
+    menu?.querySelector('[data-action="setNull"]')?.click()
+    await new Promise((r) => setTimeout(r, 300))
+    document.querySelector('[data-action="save"]')?.click()
+    await new Promise((r) => setTimeout(r, 1200))
+    return JSON.stringify({
+      actions,
+      nullCells: document.querySelectorAll('.data-table td.cell-null').length,
+      picker: document.querySelector('[data-action="datatable-class"]') !== null
+    })
+  })()`))
+  const s4AfterNull = await readFile(s4Doc, 'utf8')
+  check(
+    '阶段 4：datatable 行右键菜单、null 单元格与 datadef 切换（DECISIONS #142）',
+    dtMenu.actions.includes('insertRowAbove') && dtMenu.actions.includes('insertRowBelow') &&
+      dtMenu.actions.includes('moveRowUp') && dtMenu.actions.includes('moveRowDown') &&
+      dtMenu.actions.includes('removeRow') && dtMenu.actions.includes('removeTable') &&
+      dtMenu.actions.includes('setNull') && dtMenu.nullCells > 0 && dtMenu.picker &&
+      s4AfterNull.includes('<cell null="1" />'),
+    JSON.stringify(dtMenu)
   )
 } catch (error) {
   check('阶段 4 E2E 执行未抛异常', false, error.message)
@@ -1928,11 +1955,18 @@ long id;
 int price;
 image icon(base="Assets/Resources", keepExt=false);
 </datadef>
-<data class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">
-| id | price | icon |
-| -- | ----- | ---- |
-| 9007199254740993 | 100 | Icons/sword.png |
-</data>
+<datatable class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">
+  <header>
+    <cell>id</cell>
+    <cell>price</cell>
+    <cell>icon</cell>
+  </header>
+  <row>
+    <cell>9007199254740993</cell>
+    <cell>100</cell>
+    <cell>Icons/sword.png</cell>
+  </row>
+</datatable>
 <exportscript name="discount" input="items" path="Data/discounted.json" lang="js">function transform(input) {
   return input.items.map(function(it) { return { id: it.id + 1n, price: Math.round(it.price * 0.8) } })
 }
@@ -2013,7 +2047,7 @@ try {
   check('产物带 _source 版本标记', /"_source"\s*:\s*"[0-9a-f]+"/.test(directText), directText.slice(-80))
 
   // 外部改文档后重开：启动时检测产物过期
-  await writeFile(s5Doc, s5Source.replace('| 9007199254740993 | 100 |', '| 9007199254740993 | 999 |'), 'utf8')
+  await writeFile(s5Doc, s5Source.replace('<cell>100</cell>', '<cell>999</cell>'), 'utf8')
   await s5Cdp.send('Page.reload')
   await sleep(2200)
   const stale = JSON.parse(await s5Cdp.evaluate(`JSON.stringify({
@@ -2052,11 +2086,14 @@ const s6Source = `<h1>体验</h1>
 <datadef name="Item" lang="c#">
 int price;
 </datadef>
-<data class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">
-| price |
-| ------ |
-| 100 |
-</data>
+<datatable class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">
+  <header>
+    <cell>price</cell>
+  </header>
+  <row>
+    <cell>100</cell>
+  </row>
+</datatable>
 <exportscript name="s" input="items" path="Data/out.json">function transform(input) { return input.items[0].nope }</exportscript>
 `
 let s6Child = null

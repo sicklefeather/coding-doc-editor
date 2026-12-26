@@ -485,7 +485,7 @@ export function setElementAttrs(
 }
 
 /**
- * 替换 raw-text 元素（datadef / data / code）的正文区间，开标签与其它节点字节不动。
+ * 替换 raw-text 元素（datadef / datatable / code）的正文区间，开标签与其它节点字节不动。
  * 对 CDATA 元素保留 <![CDATA[ ]]> 包裹（需求 6.4 / 4.9.3）。
  */
 export function setElementRaw(
@@ -502,6 +502,26 @@ export function setElementRaw(
   if (source.slice(element.rawStart, element.rawEnd) === raw) return unchanged(source)
   return {
     source: replaceRange(source, element.rawStart, element.rawEnd, raw),
+    changed: true,
+    focusStart: element.start,
+    focusOffset: 0
+  }
+}
+
+/** 删除整个元素（含紧随其后的一个换行），用于 datatable 右键「删除该表格」（DECISIONS #142） */
+export function removeElement(
+  source: string,
+  parsed: ParsedDoc,
+  nodeStart: number
+): EditOutcome {
+  const found = locateOrNull(source, parsed, nodeStart)
+  if (!found) return unchanged(source)
+  const { element } = found
+  let end = element.end
+  if (source[end] === '\r' && source[end + 1] === '\n') end += 2
+  else if (source[end] === '\n') end += 1
+  return {
+    source: source.slice(0, element.start) + source.slice(end),
     changed: true,
     focusStart: element.start,
     focusOffset: 0

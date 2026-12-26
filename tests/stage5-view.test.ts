@@ -14,11 +14,16 @@ const DOC = `<datadef name="Item" lang="c#">
 int id;
 image icon(base="Assets/Resources", keepExt=false);
 </datadef>
-<data class="Item" name="items" lang="c#" readwrite="rw">
-| id | icon |
-| -- | ---- |
-| 1 | Icons/sword.png |
-</data>
+<datatable class="Item" name="items" lang="c#" readwrite="rw">
+  <header>
+    <cell>id</cell>
+    <cell>icon</cell>
+  </header>
+  <row>
+    <cell>1</cell>
+    <cell>Icons/sword.png</cell>
+  </row>
+</datatable>
 `
 
 function prepare(source: string, options: Parameters<typeof installFakeBridge>[0] = {}) {
@@ -95,11 +100,14 @@ describe('资源选择（需求 6.7.2）', () => {
 
 describe('导出脚本增强编辑（需求 4.5.3 / 6.7.5）', () => {
   const SCRIPT = `<datadef name="Item" lang="c#">\nint price;\n</datadef>
-<data class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">
-| price |
-| ------ |
-| 100 |
-</data>
+<datatable class="Item" name="items" path="Data/items.json" lang="c#" readwrite="rw">
+  <header>
+    <cell>price</cell>
+  </header>
+  <row>
+    <cell>100</cell>
+  </row>
+</datatable>
 <exportscript name="discount" input="items" path="Data/out.json" lang="js">function transform(input){ return input.items }</exportscript>
 `
 

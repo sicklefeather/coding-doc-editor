@@ -1225,3 +1225,34 @@
 - **决定**：`package.json` / `package-lock.json` 项目版本从 `0.1.4` 升到 `0.1.5`；README、需求文档、需求来源与取舍、功能设计文档的版本号与打包产物名（`CodingDoc-0.1.5-setup.exe`）同步。依赖版本不动。
 - **原因**：0.1.4 提交（2537673）后累积 #130~#140 一批小修，用户要求清理代码 / 注释、完善文档并升版。
 - **影响**：版本线仍属 `0.1.x`（功能小修，不新增需求线）；`0.2.x` 约定不变。代码清理：① `ipc.ts` 把 5 处重复的「有窗口挂父窗口、否则无父窗口」对话框调用收敛为 `dialogWindow` / `showOpen` / `showSave` / `showBox` / `pickPath`，`openFolder` 与 `app:choose-external-app` 复用 `pickPath`；② `shared/external.ts` 删除与 `shared/workspace/paths.ts` 重复的 `extensionOf`，改为复用后者；③ `main/external/service.ts` 把 drawio / Krita 内置探测与启动统一为 `program = configured ?? builtin`，合并找不到时的错误提示并修正 Krita 分支误显示 `draw.io`；④ `detectKritaCommand` 收回为模块内函数、精简新增文件的顶部注释。文档清理：README 补外部程序免配置探测与图片预览交互说明、需求来源与取舍补 #54~#58 并修正已过时的自定义主题描述、功能设计 12.2/13.3 同步。
+
+## 142. 0.2.0：`<data>` → `<datatable>`、XML 表格、null 与配套编辑能力
+
+- **问题**：0.1.x 的 `<data>` 用 Markdown 管道表格存表头与数据，无法表达 null（空串与缺失混同），不能切换 datadef，也没有行级右键菜单；按 0.2.x 待办项重构。
+- **决定**：
+  1. **改名**：`<data>` 全量改为 `<datatable>`，沿用 #79 的处理——不做旧名兼容、不考虑旧文档迁移，0.1.x 文档需自行替换标签名并改写表格内容。
+  2. **XML 结构**：`<datatable>` 仍是 raw-text 元素（保持 `setElementRaw` 区间写回、同步写回与撤销契约），内部改为基于标签树的 XML：
+     ```xml
+     <datatable class="Item" name="items" lang="c#" readwrite="rw">
+       <header>
+         <cell>id</cell>
+         <cell>name</cell>
+       </header>
+       <row>
+         <cell>it_1</cell>
+         <cell null="1" />
+       </row>
+     </datatable>
+     ```
+     `parseTable` 调用 `parseDocument` 解析内部 XML 标签树、遍历 `<header>/<row>` 的 `<cell>` 子节点取 `textContent`（自动解转义）；`serializeTable` 用 `escapeText` 编码文本并输出规范缩进 XML。`<header>` 显式保留表头，使 `tableHeaderIssues` 校验与「补齐缺失字段」继续成立。
+  3. **null 语义**：`<cell null="1" />` 表示 null，`<cell></cell>` 表示空字符串；`DataTable` 增加与 `rows` 同形状的 `nullRows: boolean[][]`。导出（直转与脚本）按字段类型序列化时 null 直接产出 `null`，绕过空串与类型校验；`data:表.列` 候选忽略 null 与空串；界面中 null 单元格显示灰色 `null` 占位，可一键在「设为 null / 清空」间切换。
+  4. **行右键菜单**：像普通 `<table>` 一样提供「上方插入行 / 下方插入行 / 上移该行 / 下移该行 / 删除该行 / 删除该表格」，单元格右键另含「设为 null / 取消 null」；所有操作基于 `DataTable` 行数组改写后经 `setElementRaw` 一次提交，删除整表走新增的 `edit.removeElement`（同时吃掉紧邻的一个换行）。
+  5. **插入时选 datadef**：编辑工具栏插入「datatable 数据表」时弹出 datadef 选择框（无 datadef 时提示先插入），选中后按该 datadef 的可填写字段生成 `<header>` + 一行数据；数据表头部的 `class` 可在编辑模式直接切换 datadef，并自动补齐新字段列。
+- **原因**：沿用 raw-text + 标签树解析既满足「内部格式改 XML、基于标签树解析与序列化」，又避免把 `<header>/<row>/<cell>` 提升为全局标签污染普通富文本与同步写回链路；显式 `<header>` 与 `null="1"` 让表头校验、列候选、null 三件事语义清晰。
+- **影响**：0.2.0 起 `<data>` 在解析器中为未知标签；模板、骨架、导出、脚本语义校验、候选来源、示例与文档全量同步。按 #78 新建 0.2 版需求 / 功能设计文档，0.1 文档冻结于 `v0.1.5`。
+
+## 143. 升版 0.2.0 并冻结 0.1 文档
+
+- **决定**：`package.json` / `package-lock.json` 项目版本从 `0.1.5` 升到 `0.2.0`；新建 `docs/0.2/需求文档.md` 与 `docs/0.2/功能设计文档.md`，README 文档入口与产物名（`CodingDoc-0.2.0-setup.exe`）同步到 0.2 线；`docs/需求文档/` 与 `docs/功能设计文档.md` 头部标注「0.1 线已冻结于 tag `v0.1.5`」并不再随 0.2 改动。依赖版本不动。
+- **原因**：按 #78 版本线约定，0.2.x 的第一项较大功能变动（#142）落地时分叉新版本文档并升主次版本；0.1.5 已打 tag 定格为 0.1 最终版。
+- **影响**：0.2.x 后续改动只更新 `docs/0.2/`、README、待办事项与 DECISIONS；验证：typecheck 三端全绿、`npm test` 548/548、build 成功、`npm run e2e` 118/118。

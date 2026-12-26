@@ -45,7 +45,7 @@ const markers = computed(() =>
 const dataSources = computed(() => {
   const out: string[] = []
   for (const node of session.parsed.value.nodes) {
-    if (node.type !== 'element' || node.tag !== 'data') continue
+    if (node.type !== 'element' || node.tag !== 'datatable') continue
     const dataName = getAttr(node, 'name')
     if (!dataName || node.raw === undefined) continue
     const table = parseTable(node.raw, dataName, getAttr(node, 'class') ?? '')
