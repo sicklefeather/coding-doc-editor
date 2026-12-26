@@ -2251,18 +2251,17 @@ button {
 }
 
 .resource-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  flex: 0 0 auto;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
   color: var(--cd-accent);
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
-
-.resource-pick input[type='file'] {
-  width: 0;
-  height: 0;
-  opacity: 0;
+.resource-pick:hover {
+  text-decoration: underline;
 }
 
 /* datatable 的 image 字段：单元格缩略图 + 路径 + 点击放大查看（DECISIONS #148） */

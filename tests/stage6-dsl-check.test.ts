@@ -211,4 +211,26 @@ describe('datadef 字段中文显示名 label（DECISIONS #84/#149/#150）', () 
     expect(doc.state.source).not.toContain('名称</cell>')
     wrapper.unmount()
   })
+
+  it('options="普通:common,稀有:rare" 下拉与阅读模式显示「普通(common)」，写入与源码仍是值（DECISIONS #151）', async () => {
+    const src = '<datadef name="Item" lang="c#">\nstring rarity(options="普通:common,稀有:rare");\n</datadef>\n' +
+      '<datatable class="Item" name="items" lang="c#" readwrite="rw">\n' +
+      '  <header>\n    <cell>rarity</cell>\n  </header>\n' +
+      '  <row>\n    <cell>common</cell>\n  </row>\n</datatable>'
+    const doc = session(src)
+    const wrapper = mount(DocumentView, { props: { session: doc } })
+    await nextTick()
+    const select = wrapper.find('.data-table tbody select')
+    expect(select.exists()).toBe(true)
+    expect(select.findAll('option').map((o) => [o.attributes('value'), o.text()])).toEqual([
+      ['', ''], ['common', '普通(common)'], ['rare', '稀有(rare)']
+    ])
+    expect((select.element as HTMLSelectElement).value).toBe('common')
+    doc.state.mode = 'read'
+    await nextTick()
+    expect(wrapper.find('.data-table tbody td').text()).toContain('普通(common)')
+    expect(doc.state.source).toContain('<cell>common</cell>')
+    expect(doc.state.source).not.toContain('普通(common)')
+    wrapper.unmount()
+  })
 })

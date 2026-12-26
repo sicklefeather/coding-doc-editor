@@ -7,7 +7,15 @@ import {
   loadCandidates,
   whenSymbolScanReady
 } from '../src/main/links/service'
-import { allCandidates, mergeCandidates, parseSources } from '@shared/doc/candidates'
+import {
+  allCandidates,
+  mergeCandidates,
+  optionDisplay,
+  optionDisplayMap,
+  parseInlineOptions,
+  parseOptionEntries,
+  parseSources
+} from '@shared/doc/candidates'
 
 let root: string
 
@@ -37,6 +45,30 @@ describe('候选项来源解析与合并（需求 6.3.1）', () => {
     ])
     expect(allCandidates(groups)).toEqual(['it_1', 'it_2', 'it_3', 'it_4'])
     expect(groups[2].values).toEqual(['it_4'])
+  })
+})
+
+describe('options 内联显示名（DECISIONS #151）', () => {
+  it('冒号左为 label、右为值；无冒号按原值，URL 与空项不误拆，按值去重', () => {
+    const entries = parseOptionEntries('普通:common, 稀有:rare, common, https://a.com, :bad, 空:')
+    expect(entries).toEqual([
+      { label: '普通', value: 'common' },
+      { label: '稀有', value: 'rare' },
+      { label: 'https://a.com', value: 'https://a.com' },
+      { label: ':bad', value: ':bad' },
+      { label: '空:', value: '空:' }
+    ])
+    expect(parseInlineOptions('普通:common,稀有:rare')).toEqual(['common', 'rare'])
+  })
+
+  it('显示文本为「中文名(值)」，无 label 时显示原值；映射按值去重', () => {
+    const inline = parseOptionEntries('普通:common,稀有:rare,common,史诗:epic')
+    expect(inline.map(optionDisplay)).toEqual(['普通(common)', '稀有(rare)', '史诗(epic)'])
+    expect(optionDisplayMap(inline)).toEqual(new Map([
+      ['common', '普通(common)'],
+      ['rare', '稀有(rare)'],
+      ['epic', '史诗(epic)']
+    ]))
   })
 })
 

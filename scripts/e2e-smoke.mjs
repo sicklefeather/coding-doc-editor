@@ -1793,12 +1793,13 @@ const s4Source =
   '// 物品结构\n' +
   'string id(control="combo", source="本Mod=data:items.id", allowCustom=true);\n' +
   'string name(label="名称");\n' +
+  'string rarity(options="普通:common,稀有:rare");\n' +
   'image icon(base="Assets/Resources", keepExt=false);\n' +
   'List<int> ignores;\n' +
   '</datadef>\n' +
   '<datatable class="Item" name="items" lang="c#" readwrite="rw">\n' +
-  '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n    <cell>icon</cell>\n  </header>\n' +
-  '  <row>\n    <cell>木剑</cell>\n    <cell>it_1</cell>\n    <cell>wood</cell>\n  </row>\n' +
+  '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n    <cell>icon</cell>\n    <cell>rarity</cell>\n  </header>\n' +
+  '  <row>\n    <cell>木剑</cell>\n    <cell>it_1</cell>\n    <cell>wood</cell>\n    <cell>common</cell>\n  </row>\n' +
   '</datatable>\n' +
   '<datatable class="Item" name="lockedItems" lang="c#" readwrite="rw" locked="1">\n' +
   '  <header>\n    <cell>name</cell>\n    <cell>id</cell>\n  </header>\n' +
@@ -1869,6 +1870,34 @@ try {
     datadef: document.querySelector('.dsl-block .monaco-host') !== null
   })`))
   check('combo 候选项来自 data:items.id', before.options.includes('it_1'), JSON.stringify(before))
+
+  const optionSelect = JSON.parse(await s4Cdp.evaluate(`JSON.stringify(
+    [...document.querySelectorAll('.data-table tbody select')]
+      .flatMap((s) => [...s.options].map((o) => ({ value: o.value, text: o.textContent.trim() })))
+  )`))
+  check(
+    'options="普通:common,稀有:rare" 下拉显示「普通(common)」，值仍是英文（DECISIONS #151）',
+    optionSelect.some((o) => o.value === 'common' && o.text === '普通(common)') &&
+      optionSelect.some((o) => o.value === 'rare' && o.text === '稀有(rare)'),
+    JSON.stringify(optionSelect)
+  )
+
+  const pickButton = JSON.parse(await s4Cdp.evaluate(`JSON.stringify(
+    [...document.querySelectorAll('.resource-pick')].slice(0, 1).map((b) => ({
+      tag: b.tagName,
+      text: b.textContent.trim(),
+      whiteSpace: getComputedStyle(b).whiteSpace,
+      nestedInputs: b.querySelectorAll('input').length,
+      width: Math.round(b.getBoundingClientRect().width)
+    }))
+  )`))
+  check(
+    '资源「选择」按钮文本在按钮内部且不换行（DECISIONS #152）',
+    pickButton[0]?.tag === 'BUTTON' && pickButton[0].text === '选择' &&
+      pickButton[0].whiteSpace === 'nowrap' && pickButton[0].nestedInputs === 0 &&
+      pickButton[0].width >= 24,
+    JSON.stringify(pickButton)
+  )
 
   const edited = JSON.parse(await s4Cdp.evaluate(`(async () => {
     const tables = [...document.querySelectorAll('.data-table')]
@@ -2042,6 +2071,20 @@ try {
       labelHeaders[1].text.includes('id') && labelHeaders[1].text.includes('string') &&
       labelHeaders.every((h) => h.title === null),
     JSON.stringify(labelHeaders)
+  )
+
+  const optionReadCell = JSON.parse(await s4Cdp.evaluate(`(async () => {
+    document.querySelector('[data-mode="read"]')?.click()
+    await new Promise((r) => setTimeout(r, 400))
+    const cells = [...(document.querySelector('.data-table')?.querySelectorAll('tbody tr:first-child td') ?? [])]
+      .map((td) => td.textContent.trim())
+    return JSON.stringify({ cells, readCell: cells[cells.length - 1] })
+  })()`))
+  check(
+    '阅读模式单元格显示「普通(common)」，源码仍是 <cell>common</cell>（DECISIONS #151）',
+    optionReadCell.readCell === '普通(common)' &&
+      s4AfterNull.includes('<cell>common</cell>') && !s4AfterNull.includes('普通(common)'),
+    JSON.stringify(optionReadCell)
   )
 } catch (error) {
   check('阶段 4 E2E 执行未抛异常', false, error.message)

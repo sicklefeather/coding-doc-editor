@@ -1,10 +1,17 @@
-/** combo 候选项来源解析与合并（需求 6.3.1 / 6.3.2） */
+/** combo 候选项来源解析与合并、options 内联显示名（需求 6.3.1 / 6.3.2，DECISIONS #151） */
 
 export interface SourceRef {
   label: string
   kind: 'code' | 'data' | 'invalid'
   value: string
   message?: string
+}
+
+export interface OptionEntry {
+  /** 界面显示名（无冒号写法时与 value 相同） */
+  label: string
+  /** 实际写入文档与导出的值 */
+  value: string
 }
 
 export interface CandidateGroup {
@@ -54,8 +61,46 @@ export function allCandidates(groups: CandidateGroup[]): string[] {
   return mergeCandidates(groups).flatMap((group) => group.values)
 }
 
-/** options="a,b,c" 直接列入的候选项 */
-export function parseInlineOptions(options: string | undefined): string[] {
+/** 选项显示文本：有独立 label 时显示「中文名(值)」，否则显示原值 */
+export function optionDisplay(entry: OptionEntry): string {
+  return entry.label === entry.value ? entry.value : `${entry.label}(${entry.value})`
+}
+
+/**
+ * 解析 options="普通:common,稀有:rare"：冒号左为显示名、右为实际值；
+ * 无冒号时显示名即值；含 :// 的值（如 URL）按无显示名处理；按值去重。
+ */
+export function parseOptionEntries(options: string | undefined): OptionEntry[] {
   if (!options?.trim()) return []
-  return Array.from(new Set(options.split(',').map((item) => item.trim()).filter(Boolean)))
+  const seen = new Set<string>()
+  const entries: OptionEntry[] = []
+  for (const item of options.split(',')) {
+    const text = item.trim()
+    if (!text) continue
+    const colon = text.indexOf(':')
+    let label = text
+    let value = text
+    if (colon > 0 && colon < text.length - 1 && !text.includes('://')) {
+      const left = text.slice(0, colon).trim()
+      const right = text.slice(colon + 1).trim()
+      if (left && right) {
+        label = left
+        value = right
+      }
+    }
+    if (seen.has(value)) continue
+    seen.add(value)
+    entries.push({ label, value })
+  }
+  return entries
+}
+
+/** options="a,b,c" 直接列入的候选项（值列表） */
+export function parseInlineOptions(options: string | undefined): string[] {
+  return parseOptionEntries(options).map((entry) => entry.value)
+}
+
+/** 内联 options 的「值 → 显示文本」映射，供 select / datalist / 只读单元格共用 */
+export function optionDisplayMap(entries: OptionEntry[]): Map<string, string> {
+  return new Map(entries.map((entry) => [entry.value, optionDisplay(entry)]))
 }

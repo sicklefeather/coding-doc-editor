@@ -148,7 +148,7 @@ npm run e2e      # 端到端冒烟：真实 Electron，跑「新建→落盘→�
 string id(control="combo", source="本Mod=data:items.id", allowCustom=true); // ID
 string name(label="名称"); // 中文显示名，表头显示「名称(name)」，只影响显示
 int price;
-string rarity(control="select", options="common,rare,epic");
+string rarity(options="普通:common,稀有:rare,史诗:epic"); // 选项显示名：冒号左显示、右为值
 image icon(base="Assets/Resources", keepExt=false);
 </datadef>
 ```
@@ -158,7 +158,7 @@ image icon(base="Assets/Resources", keepExt=false);
 - 内容是 **DSL 原文**（raw-text），里面的 `//` 注释、`List<int>` 不是标签，按原文处理；
 - `lang` 决定可用字段类型：C# 有 `int/long/float/double/decimal/enum:X`，JS 只有 `number/bool/string`/资源类型；
 - `locked="1"` 整段锁定，编辑模式可临时解锁；
-- 字段选项常见：`control`（combo/select）、`source`、`options`、`allowCustom`、`base`、`keepExt`、`label`（中文显示名，只影响界面表头）。
+- 字段选项常见：`control`（combo/select）、`source`、`options`（支持 `显示名:值`，如 `普通:common`，界面显示「普通(common)」、写入与导出只写 `common`）、`allowCustom`、`base`、`keepExt`、`label`（中文显示名，只影响界面表头）。
 
 #### 3.2 `datatable` —— 数据表（可视化表格）
 

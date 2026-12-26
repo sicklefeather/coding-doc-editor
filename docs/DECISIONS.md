@@ -1298,3 +1298,15 @@
 - **决定**：`fieldLabel()` 在有 `label` 时返回 `中文名(字段名)`（如 `名称(name)`），无 `label` 时仍返回字段名；`DataTableBlock` 表头随之显示「名称(name)」+ 类型 `string`，移除原先放英文原名的 `title` 提示。
 - **原因**：用户反馈 #149 只显示中文名后，只记得英文字段名的人反而要多一步悬浮/查源码才能对上，增加理解成本；把英文原名直接并列在括号里，两类读者都能一眼识别。
 - **影响**：`label` 仍只影响界面显示，源码表头、校验、`data:表.列` 引用与导出键不变；更新对应 DSL / 表头单测与真实 Electron 断言。
+
+## 151. options 内联候选项支持「显示名:值」
+
+- **决定**：`options` 支持 `options="普通:common,稀有:rare"` 写法，冒号左为显示名、右为实际值；`candidates.ts` 新增 `parseOptionEntries()` / `optionDisplay()` / `optionDisplayMap()`，`DataTableBlock` 与 `FlowFieldControl` 的 select / datalist 选项文本及阅读模式单元格显示「普通(common)」，无冒号项仍显示原值。未显式指定 `control` 时，带 `options` 的字段默认 `select`。
+- **原因**：用户希望在 `<datatable>` 里也能给下拉选项加中文显示名，同时保留熟悉的英文/代码值；只记得值的人也能通过并列括号对上，与 #150 表头「中文名(字段名)」一致。
+- **影响**：`parseInlineOptions()` 改为基于 `parseOptionEntries()` 取 `value`，所有既有候选来源（枚举 / `source` / `data:`）与导出链路不变；含 `://` 的项（URL）以及冒号任一侧为空的项按无显示名处理，按值去重。文档源码 `<cell>common</cell>`、导出 JSON 与 `data:表.列` 引用始终只写值，不写显示名。新增解析 / 显示 / 导出单测与真实 Electron 断言。
+
+## 152. 修复 datatable 资源「选择」按钮文本跑到框外
+
+- **决定**：`DataTableBlock.vue` 两处 `<label class="resource-pick">选择<input type="button" /></label>` 改为 `<button type="button" class="resource-pick">选择</button>`；`.resource-pick` 加 `flex: 0 0 auto` / `white-space: nowrap` 与按钮样式复位，删掉无用的 `input[type='file']` 规则。
+- **原因**：用户截图反馈「选择」竖排成两字且按钮框在文字右侧。根因是 `.data-table input { width: 100%; min-width: 80px }` 命中了 label 内嵌的 `<input type="button">`，把它撑成空白长框、把「选择」文字挤到框外只剩一两个字宽。
+- **影响**：按钮文本完整显示在按钮内、不换行，点击仍调 `pickResource`；同步更新 `stage5-view.test.ts` 选择器与真实 Electron 断言（button 标签、文本、nowrap、无嵌套 input）。

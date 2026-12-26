@@ -22,7 +22,9 @@ import {
 import {
   allCandidates,
   mergeCandidates,
+  optionDisplayMap,
   parseInlineOptions,
+  parseOptionEntries,
   parseSources,
   type CandidateGroup
 } from '@shared/doc/candidates'
@@ -232,6 +234,15 @@ function candidatesFor(field: DslField): string[] {
   return allCandidates(groupsFor(field))
 }
 
+/** 内联 options 的「值 → 显示文本」映射（如 common → 普通(common)），只影响界面显示 */
+const optionLabels = computed(() => new Map(
+  fields.value.map((field) => [field.name, optionDisplayMap(parseOptionEntries(field.options['options']))])
+))
+
+function displayFor(field: DslField, value: string): string {
+  return optionLabels.value.get(field.name)?.get(value) ?? value
+}
+
 function messagesFor(field: DslField): string[] {
   return groupsFor(field).filter((group) => group.failed || group.pending).map((group) => group.message ?? '来源暂不可用')
 }
@@ -250,6 +261,7 @@ function controlFor(field: DslField): string {
   if (field.baseType === 'bool') return 'checkbox'
   if (field.baseType === 'string' && field.options['source']) return 'combo'
   if (field.baseType.startsWith('enum:')) return 'select'
+  if (field.options['options']) return 'select'
   if (['int', 'long', 'float', 'double', 'decimal', 'number'].includes(field.baseType)) return 'number'
   return 'text'
 }
@@ -482,7 +494,7 @@ function fillMissingFields(): void {
                   ><img :src="previewUrls[imageKey(rowIndex, header)]" :alt="row[colIndex] ?? ''" /></button>
                   <span class="dt-image-path">{{ row[colIndex] ?? '' }}</span>
                 </div>
-                <template v-else>{{ row[colIndex] ?? '' }}</template>
+                <template v-else>{{ displayFor(fieldFor(header), row[colIndex] ?? '') }}</template>
               </template>
               <template v-else-if="isNullCell(rowIndex, colIndex)">
                 <input type="text" value="" placeholder="null" class="null-input" @change="setCell(rowIndex, header, ($event.target as HTMLInputElement).value)" />
@@ -493,13 +505,13 @@ function fillMissingFields(): void {
               <template v-else-if="controlFor(fieldFor(header)) === 'select'">
                 <select :value="row[colIndex] ?? ''" @change="setCell(rowIndex, header, ($event.target as HTMLSelectElement).value)">
                   <option value=""></option>
-                  <option v-for="value in candidatesFor(fieldFor(header))" :key="value" :value="value">{{ value }}</option>
+                  <option v-for="value in candidatesFor(fieldFor(header))" :key="value" :value="value">{{ displayFor(fieldFor(header), value) }}</option>
                 </select>
               </template>
               <template v-else-if="controlFor(fieldFor(header)) === 'combo' && fieldFor(header).options['allowCustom'] === 'false'">
                 <select :value="row[colIndex] ?? ''" @change="setCell(rowIndex, header, ($event.target as HTMLSelectElement).value)">
                   <option value=""></option>
-                  <option v-for="value in candidatesFor(fieldFor(header))" :key="value" :value="value">{{ value }}</option>
+                  <option v-for="value in candidatesFor(fieldFor(header))" :key="value" :value="value">{{ displayFor(fieldFor(header), value) }}</option>
                 </select>
                 <small v-if="messagesFor(fieldFor(header)).length" class="cell-warn">{{ messagesFor(fieldFor(header)).join('；') }}</small>
               </template>
@@ -512,7 +524,7 @@ function fillMissingFields(): void {
                 />
                 <datalist :id="datalistId(fieldFor(header))">
                   <optgroup v-for="group in groupsFor(fieldFor(header))" :key="group.label" :label="group.label">
-                    <option v-for="value in group.values" :key="value" :value="value" />
+                    <option v-for="value in group.values" :key="value" :value="value" :label="displayFor(fieldFor(header), value)">{{ displayFor(fieldFor(header), value) }}</option>
                   </optgroup>
                 </datalist>
               </template>
@@ -530,13 +542,10 @@ function fillMissingFields(): void {
                     :placeholder="fieldFor(header).baseType"
                     @change="setCell(rowIndex, header, ($event.target as HTMLInputElement).value)"
                   />
-                  <label class="resource-pick">
-                    选择
-                    <input
-                      type="button"
-                      @click="pickResource(rowIndex, header, fieldFor(header))"
-                    />
-                  </label>
+                  <button
+                    type="button" class="resource-pick"
+                    @click="pickResource(rowIndex, header, fieldFor(header))"
+                  >选择</button>
                 </div>
               </template>
               <template v-else-if="isResource(fieldFor(header))">
@@ -546,13 +555,10 @@ function fillMissingFields(): void {
                   :placeholder="fieldFor(header).baseType"
                   @change="setCell(rowIndex, header, ($event.target as HTMLInputElement).value)"
                 />
-                <label class="resource-pick">
-                  选择
-                  <input
-                    type="button"
-                    @click="pickResource(rowIndex, header, fieldFor(header))"
-                  />
-                </label>
+                <button
+                  type="button" class="resource-pick"
+                  @click="pickResource(rowIndex, header, fieldFor(header))"
+                >选择</button>
               </template>
               <input
                 v-else
